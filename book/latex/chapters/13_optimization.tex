@@ -1,0 +1,480 @@
+\chapter{Optimization and the Hardness of Learning}
+\label{chap:optimization}\label{chap:dynamics}
+
+\section{The Opening Puzzle: Why Does Gradient Descent Not Get Stuck?}
+
+Anyone who has trained a neural network for the first time quickly notices something troubling. The loss function over the parameter space of a deep network is grotesquely non-convex. It has millions or billions of dimensions, countless local minima, flat plateaus, and saddle points where every coordinate direction simultaneously looks like either a floor or a ceiling. Classical optimization theory offers essentially no comfort: convex guarantees do not apply, and the general problem of minimizing a non-convex function is NP-hard. Yet stochastic gradient descent (SGD) finds solutions that generalize remarkably well, and it finds them in a reasonable number of steps. How?
+
+The honest first answer is that this question is not fully resolved. But we can say several sharp things about its structure, and the first sharp thing is a reframing: the question ``why does SGD not get stuck?'' is actually two questions welded together, and separating them is the whole point of this chapter.
+
+\begin{keybox}{The Optimization Mystery, Stated Precisely}
+Approximation asks whether a good parameter setting \emph{exists}. Generalization asks whether a solution found on training data will \emph{transfer} to new data. Optimization asks a third, logically independent question: can the training procedure \emph{find} the good solution, in \emph{polynomial time}? The answer can be no for purely computational reasons, even when the first two questions have satisfying answers.
+\end{keybox}
+
+The loss landscape's non-convexity is the surface symptom, but the deep content of the optimization mystery is computational complexity, not differential geometry. This chapter builds that case carefully, starting from what is provably true about hardness (Shalev-Shwartz \& Ben-David 2014, Sections 8.3-8.5), developing the tool of cryptographic reductions, explaining why this hardness is invisible to a Bayesian reasoner (and why that is \emph{not} a flaw in the Bayesian framework), and then tracing the positive research program: what structural property of real-world targets does SGD actually exploit?
+
+\section{Non-Convexity: The Surface and What Lies Beneath}
+
+Stochastic gradient descent on a neural network repeatedly computes
+\[
+  \params_{t+1} \;=\; \params_t \;-\; \eta_t \,\nabla_\params \loss(\params_t;\, B_t),
+\]
+where $B_t$ is a randomly sampled mini-batch, $\eta_t$ is a step size, and $\loss$ is the empirical loss. In a convex landscape, every local minimum is a global minimum and gradient flow reaches it. In a non-convex landscape, the procedure can in principle terminate at a bad local minimum or spin forever on a saddle.
+
+In practice, two empirical observations partially defuse the worry. First, in high-dimensional parameter spaces, saddle points vastly outnumber true local minima: a critical point requires the gradient to vanish in every direction simultaneously, and a local minimum requires the Hessian to be positive definite in every direction simultaneously. With millions of directions, random critical points are overwhelmingly saddles, not minima. Second, the local minima that do exist in large overparameterized networks tend to have similar loss values, a phenomenon sometimes called the ``flatness'' of the loss landscape near convergence. Both observations are roughly correct empirically, but they do not constitute a proof, and they do not address the harder question lurking underneath.
+
+The harder question is not whether SGD avoids bad \emph{local minima} but whether it can find \emph{any} good solution at all, fast. There exist targets for which the loss landscape has the right global minimum and SGD can in principle reach it, yet any efficient algorithm, SGD included, requires super-polynomial time to do so. That is the cryptographic lower bound, and it is the chapter's central topic.
+
+\section{Computational Hardness: ERM Is Not the Whole Story}
+
+Before the cryptographic argument, there is an instructive warm-up that already appears in Shalev-Shwartz \& Ben-David (2014, p.\ 108): hard ERM does not imply an unlearnable class.
+
+\subsection{The 3-Term DNF Lesson}
+
+A \emph{3-term DNF} formula over $\{0,1\}^n$ is a disjunction of three conjunctions, for example $(x_1 \wedge \overline{x_3}) \vee (x_2 \wedge x_5) \vee (\overline{x_4})$. Implementing empirical risk minimization (ERM) over this class is NP-hard, even in the \emph{realizable} case where the true target is known to be a 3-term DNF. One might conclude that the class is unlearnable efficiently. But that conclusion is wrong.
+
+The trick is a change of representation. Every 3-term DNF $A_1 \vee A_2 \vee A_3$ is logically equivalent to a conjunction over the expanded variable space $\{0,1\}^{(2n)^3}$, where each new variable encodes a triple of original literals. ERM over conjunctions is solvable in polynomial time. The sample complexity of the expanded class scales as $O(n^3 \log(1/\delta)/\varepsilon)$, which is polynomial in $n$. The total runtime is polynomial.
+
+\begin{keybox}{The Representation-Switch Principle}
+A hypothesis class that is hard to search in its natural representation may be easy to search in a \emph{larger but more structured} representation. Computational hardness of ERM is a property of the representation, not of the learning problem itself. A larger hypothesis space can be easier to optimize.
+\end{keybox}
+
+This is not a curiosity. It is the learning-theoretic ancestor of a ubiquitous empirical finding: overparameterized networks are easier to train, not harder. The 3-term DNF lesson foreshadows why: a bigger, more structured search space can have a better-organized loss landscape. The lesson also warns us not to conflate ``ERM is NP-hard for hypothesis class $H$'' with ``$H$ is computationally unlearnable.'' Those are different statements. The cryptographic argument is strictly stronger, and we now build it.
+
+\subsection{The Statistical-Computational Gap}
+
+Shalev-Shwartz \& Ben-David (2014, p.\ 110, Section 8.5) state the key contrast cleanly:
+
+\begin{quotebox}
+``From the statistical perspective, there is no difference between the realizable and agnostic cases (a class is learnable if and only if it has finite VC-dimension). In contrast, from the computational perspective the difference is immense.''
+\end{quotebox}
+
+Agnostic ERM for conjunctions and axis-aligned rectangles is NP-hard, even though both classes are trivially learnable statistically. This one sentence is the cleanest statement of why optimization is a separate mystery from generalization. Statistical learnability is governed by VC dimension; computational learnability is a different object entirely.
+
+\section{One-Way Functions and the Cryptographic Lower Bound}
+
+\subsection{What Is a One-Way Function?}
+
+A \emph{one-way function} (OWF) is a function $f : \{0,1\}^n \to \{0,1\}^n$ that is easy to compute in the forward direction and hard to invert. Formally: $f$ is computable in $\mathrm{poly}(n)$ time, and for every randomized polynomial-time algorithm $A$ and every polynomial $p$,
+\[
+  \Prob\bigl[f(A(f(x))) = f(x)\bigr] \;<\; \frac{1}{p(n)}
+\]
+for all sufficiently large $n$, where the probability is over uniformly random $x$ and the internal randomness of $A$. Inversion succeeds with only negligible probability.
+
+A \emph{trapdoor OWF} is an OWF that becomes easy to invert given a secret key $s_n$ of length at most $p(n)$. The function is parameterized by its key: $f_{s_n}$ is easy to compute for anyone, easy to invert for someone who knows $s_n$, and hard to invert for everyone else.
+
+\begin{flagbox}{Caveat: Conditional on Assumptions}
+We cannot prove that one-way functions exist; even the separation $\mathsf{P} \neq \mathsf{NP}$ is necessary but not sufficient to guarantee them (Shalev-Shwartz \& Ben-David 2014, p.\ 109). The hardness results in this chapter are conditional on standard cryptographic assumptions. The more those assumptions are relied upon across cryptography, the more confidence we place in them, but they remain assumptions.
+\end{flagbox}
+
+\subsection{The Unlearnability Construction}
+
+The argument has four steps (Shalev-Shwartz \& Ben-David 2014, pp.\ 109-110; Kearns \& Vazirani 1994, Chapter 6).
+
+\begin{enumerate}
+\item \textbf{Build the function class.} Let $\mathcal{F}_n$ be a family of trapdoor functions over $\{0,1\}^n$, each computable in polynomial time and indexed by a secret key. Define the hypothesis class
+\[
+  H^n_{\mathcal{F}} \;=\; \bigl\{\, f^{-1} \;\big|\; f \in \mathcal{F}_n \,\bigr\}.
+\]
+Each element of $H^n_{\mathcal{F}}$ is the inverse of one trapdoor function, and it is pinned down by a secret key of length at most $p(n)$. Therefore $|H^n_{\mathcal{F}}| \le 2^{p(n)}$.
+
+\item \textbf{Observe the statistical ease.} Because $|H^n_{\mathcal{F}}|$ is at most $2^{p(n)}$, the class is finite and its VC dimension is at most $p(n)$. Standard sample-complexity bounds (finite class, or VC-dimension) guarantee that a polynomial number of labeled examples suffice to identify any member of the class to within $(\varepsilon, \delta)$ accuracy. The class is \emph{statistically easy}.
+
+\item \textbf{Observe the label ease.} Generating labeled examples is trivially cheap: sample $x$ uniformly at random, compute $f(x)$ in polynomial time, and output the pair $(f(x), x)$. This is a labeled example of $f^{-1}$. You can generate as many as you like, in polynomial time.
+
+\item \textbf{Prove the computational impossibility.} Suppose for contradiction that a polynomial-time learner $L$ exists that, given polynomially many labeled examples of $f^{-1}$, outputs an $(\varepsilon, \delta)$-approximate hypothesis $h$ such that $h \approx f^{-1}$. Then, given any $y = f(x)$, run $L$ on examples generated from $f$ and evaluate $h(y)$. This yields $f^{-1}(y)$ with non-negligible probability, inverting $f$, which contradicts the one-way property. Therefore $L$ cannot exist.
+\end{enumerate}
+
+\begin{keybox}{The Core Theorem}
+There exist hypothesis classes $H^n_{\mathcal{F}}$ that are (i) statistically easy: polynomial sample complexity and finite VC dimension; (ii) data-easy: labeled examples are trivially cheap to generate; and (iii) computationally unlearnable: no polynomial-time algorithm, including SGD, can $(\varepsilon, \delta)$-learn them, conditional on the security of the underlying cryptosystem.
+\end{keybox}
+
+Via polynomial reductions (Kearns \& Vazirani 1994, Chapter 6), this extends to a broader conclusion: the class of functions computable by small Boolean circuits is not efficiently learnable, even in the realizable case. Neural networks \emph{are} small Boolean circuits in the relevant sense. The hardness lands directly on deep learning.
+
+\subsection{SGD Inherits the Wall}
+
+SGD is a polynomial-time algorithm: each step requires time polynomial in the network size. The OWF lower bound is stated against \emph{every} polynomial-time learner, which includes SGD. There is no escape by choosing a particular update rule. If any poly-time procedure could learn the inverse class, it would serve as the inverter $A$ in the definition above, violating the one-way property.
+
+The wall is not merely about generic ERM. More recent work has established lower bounds specifically against gradient-based training: Shamir (2018), Abbe \& Sandon (2023), and Goel, Gollakota \& Klivans (2020, arXiv:2006.15812) all establish lower bounds that apply to gradient or statistical-query algorithms in particular. The one-way function argument is algorithm-agnostic, making it a ceiling on \emph{all} efficient learners simultaneously.
+
+\begin{anglebox}{The Three-Way Separation}
+For a one-way-function target:
+\begin{itemize}
+  \item \textbf{Approximation: pass.} A good parameter exists; the network can express $f^{-1}$.
+  \item \textbf{Generalization: pass.} Finite VC dimension, polynomial sample complexity; any consistent solution transfers.
+  \item \textbf{Optimization: fail.} No efficient algorithm can find it.
+\end{itemize}
+A single target has approximation $\checkmark$, generalization $\checkmark$, optimization $\times$. This is a \emph{logical} separation, not a vague claim. The three mysteries are genuinely independent, and optimization carries content the other two do not.
+\end{anglebox}
+
+\section{Why Hardness Is Vacuous for Bayesian Learning}
+
+\subsection{The Stumbling Point}
+
+This is where most readers, and most live discussions of these ideas, get stuck. The argument just given appears to show that some targets are fundamentally unlearnable. Yet a Bayesian reasoner, it seems, can simply update a prior over hypotheses on each new example and eventually converge to the truth. Does the Bayesian just sidestep all of this? If so, what does that mean?
+
+The confusion arose explicitly in the discussion group for which this material was prepared. One participant said: ``there is no optimization, it's one step'' (meaning the Bayesian simply conditions on data). Another pushed back: ``no, you take a sample, update the posterior, take another, update, those are steps; isn't that the same as gradient descent looking at one batch?'' A third attempt: ``there is no step-by-step in the Bayesian, instead of a single current-best program you keep a distribution over all programs; you're not moving.'' The group had the right shape but had not articulated the decisive point before the session ended. The point is this:
+
+\begin{keybox}{Why Hardness Is Vacuous for Bayes}
+The cryptographic lower bound constrains \emph{efficient} (polynomial-time) algorithms. A Bayesian learner is not subject to any computational budget. It measures only \emph{information}: how many samples are needed to concentrate the posterior near the truth. Because the class $H^n_{\mathcal{F}}$ has finite VC dimension and polynomial sample complexity, the posterior over $f^{-1}$ \emph{is} information-theoretically concentrated on the truth after polynomially many examples. An idealized Bayesian ``already knows'' the answer given enough data. The entire cryptographic difficulty lives in the computational cost of \emph{evaluating or sampling that posterior}, a cost the Bayesian framework simply assumes away by treating the reasoner as computationally unbounded.
+\end{keybox}
+
+Let us state this with full precision. The posterior over $H^n_{\mathcal{F}}$, given $m$ labeled examples, is well-defined and concentrates near $f^{-1}$ once $m$ is polynomial in $n$ and $\log(1/\delta)/\varepsilon$ (by standard finite-class learning bounds). This is an information-theoretic fact about the posterior distribution. To \emph{use} that posterior, to draw a sample from it, or to compute its expectation, requires evaluating $f^{-1}$ on many points, which is computationally equivalent to inverting $f$. That computation is what is hard. The idealized Bayesian simply declares the posterior and predicts according to it; the computational burden of implementing that declaration is not charged.
+
+\begin{flagbox}{The Vacuousness Is Not a Flaw}
+It would be wrong to read ``hardness is vacuous for Bayes'' as ``Bayes is useless'' or ``Bayes solves the problem.'' The Bayesian posterior \emph{is} the solution, in the information-theoretic sense. The problem is that no efficient procedure can compute with it. Statistical learning theory (VC dimension, Rademacher complexity, Bayesian sample complexity) is constitutively blind to computational hardness. A task can be statistically trivial and computationally impossible; $H^n_{\mathcal{F}}$ is the cleanest witness to this gap.
+\end{flagbox}
+
+\subsection{Solomonoff Induction and the Tractable Shadow}
+
+The Bayesian ideal taken to its extreme is Solomonoff induction: a prior over all computable predictors, weighted by $2^{-K(h)}$ where $K(h)$ is the Kolmogorov complexity (the length of the shortest program that computes $h$), updated on data by conditioning. Solomonoff induction is the theoretically optimal predictor for any computable target, it solves approximation (all computable targets are in scope), generalization (the simplicity prior is a Bayes-optimal Occam's razor), and statistical learnability simultaneously. It also happens to be uncomputable, and any tractable approximation to it requires time exponential in the program length.
+
+The relationship between deep learning and Solomonoff induction is explored in Furman's ``Deep Learning as Program Synthesis'' (LessWrong, 2024-25) and in Bushnaq, Kaarel \& Vaintrob, ``Deep Learning is Cheap Solomonoff Induction?'' (LessWrong, December 2024). The thesis is that SGD on a large network approximates a \emph{compute-bounded} Solomonoff prior: simpler functions (lower Kolmogorov complexity) occupy exponentially larger volumes in parameter space and are therefore found preferentially. But Bushnaq et al.\ are careful to stress that findability, whether SGD actually traverses the parameter space in the right way, matters, so the equivalence is to an ideal Bayesian posterior that SGD may not always reach. The gap between the Solomonoff ideal and any efficient learner is exactly the optimization mystery.
+
+In this framing, the cryptographic hardness result has a clean role: it explains why you cannot simply run the ideal learner. The hard targets are the ones whose ``program'' (the mechanism behind the input-output map) is computationally inaccessible even when the program exists and the data perfectly specifies it. The positive research program, what structure makes real targets easy?, is the other side of the same coin.
+
+\section{Sparse Parity, the Fourier Gap, and the Statistical-Query Limit}
+
+One-way functions are cryptographic constructions. To see the same hardness phenomenon in a natural, concrete, well-studied setting, sparse parity learning is the canonical model organism.
+
+\subsection{Sparse Parity}
+
+The $k$-sparse parity problem over $\{0,1\}^n$ is defined as follows. There is an unknown subset $S \subseteq [n]$ with $|S| = k$. Given labeled examples $(x, y)$ where $x$ is drawn uniformly from $\{0,1\}^n$ and $y = \bigoplus_{i \in S} x_i$ (the XOR of the bits indexed by $S$), the task is to identify $S$.
+
+Statistically, the task is trivial. The parity function has VC dimension $k$, and $O(k \log n)$ examples suffice to identify $S$ with high probability (by Gaussian elimination over $\mathbb{F}_2$). The sample complexity is \emph{linear} in the description length. Computationally, however, Gaussian elimination requires $O(n^2)$ time and uses the full algebraic structure of the problem in a way that gradient-based learners cannot easily exploit.
+
+What gradient-based learners actually face is captured by the \emph{statistical query (SQ) model} (Kearns 1998): an algorithm that can only query the expected value of any bounded function of a labeled example, not the example itself. SQ lower bounds for parity learning show that any SQ algorithm requires either $n^{\Omega(k)}$ queries or queries with precision $n^{-\Omega(k)}$. Because each gradient step is essentially an SQ query (it uses the empirical average over a mini-batch), SGD inherits this lower bound.
+
+\begin{keybox}{Sparse Parity as the Canonical Hard Target}
+$k$-sparse parity over $\{0,1\}^n$: statistically easy (poly sample complexity), computationally hard for gradient-based learners (SQ complexity $n^{\Omega(k)}$). It is the average-case hard target in a natural distribution (uniform inputs, exact labels), not a contrived worst case.
+\end{keybox}
+
+\subsection{Hidden Progress and the Fourier Gap}
+
+Barak, Edelman, Goel, Kakade, Malach \& Zhang, ``Hidden Progress in Deep Learning: SGD Learns Parities Near the Computational Limit'' (arXiv:2207.08799, NeurIPS 2022), show that SGD \emph{does} learn sparse parity, but takes approximately $n^{\Theta(k)}$ gradient steps, nearly matching the SQ lower bound. The training dynamics exhibit a striking pattern: a long plateau where loss appears not to decrease, followed by a sharp phase transition where loss collapses nearly to zero. During the plateau, the network is not idle. A Fourier analysis reveals that the coefficients of the network's function representation on the relevant $k$-bit monomials are growing, albeit imperceptibly. SGD is amplifying a tiny signal in the direction of the solution, at a rate determined by the $k$-th Fourier coefficient of the activation function evaluated at the correlation between the current network and the target. The plateau is real but it contains hidden progress.
+
+\begin{anglebox}{The Fourier Gap}
+The SQ hardness of parity learning is reflected in the Fourier spectrum: the $k$-th order Fourier coefficient of the target is the bottleneck. SGD must accumulate gradient signal at this coefficient over $n^{\Omega(k)}$ steps. The ``gap'' between where the signal lives (high-order Fourier modes) and where gradient descent naturally operates (low-order, low-frequency) is the computational content of the hardness, made explicit in the training dynamics.
+\end{anglebox}
+
+\subsection{Average-Case Hardness: Not a Measure-Zero Anomaly}
+
+It is tempting to read the hardness results above as applying only to adversarially constructed, measure-zero exceptions. This reading is incorrect. SQ and cryptographic lower bounds establish hardness for \emph{natural} distributions and \emph{generic} targets:
+
+\begin{itemize}
+\item Goel, Gollakota \& Klivans, ``Statistical-Query Lower Bounds via Functional Gradients'' (arXiv:2006.15812, NeurIPS 2020), establish general SQ lower bounds for agnostically learning any non-polynomial activation under Gaussian inputs. The hardness is for \emph{random} network targets, not adversarial ones.
+\item Daniely \& Vardi, ``From Local Pseudorandom Generators to Hardness of Learning'' (arXiv:2101.08303, COLT 2021), show that learning shallow ReLU networks under Gaussian input is hard under the local-PRG assumption, a cryptographic assumption distinct from $\mathsf{P} \neq \mathsf{NP}$.
+\item Daniely \& Vardi, ``Hardness of Learning Neural Networks with Natural Weights'' (arXiv:2006.03177, NeurIPS 2020), close the escape that random-like or natural weight initialization makes shallow nets easy to learn.
+\item Daniely, Srebro \& Vardi, ``Computational Complexity of Learning Neural Networks: Smoothness and Degeneracy'' (arXiv:2302.07426, NeurIPS 2023), show hardness persists for non-degenerate weights and smooth input distributions, closing two further ``niceness'' escapes.
+\item Chen, Gollakota, Klivans \& Meka, ``Hardness of Noise-Free Learning for Two-Hidden-Layer Neural Networks'' (arXiv:2202.05258, NeurIPS 2022), establish the first super-polynomial SQ lower bounds for two-hidden-layer ReLU networks under Gaussian input in the realizable, noise-free case.
+\item Li, Zadik \& Zampetakis, ``On the Hardness of Learning One Hidden Layer Neural Networks'' (arXiv:2410.03477, COLT 2025), prove that learning one-hidden-layer ReLU networks is hard under standard lattice cryptography (Continuous LWE / worst-case GapSVP), even for polynomial-size networks with standard Gaussian input and polynomial-small noise.
+\end{itemize}
+
+These results mean that the hardness regime is not confined to bizarre artificial examples. Whole natural families of targets, shallow networks under Gaussian input, are average-case hard. The fact that real-world learning tasks are tractable therefore cannot be explained by appealing to ``typical'' targets being easy in some generic sense. The tractability of real tasks must be \emph{earned} by identifying specific structural properties those tasks possess.
+
+\section{Why Worst-Case Hardness Is Not Just a Curiosity}
+
+A student who has absorbed the previous section might still object: ``This is all worst-case or average-case analysis of contrived or toy problems. Real neural-network training on real data works. Why spend time on pathological cases?'' There are several distinct answers to this question, and each is worth stating carefully.
+
+\subsection{Hardness Results Constrain the Form of Any Valid Theory}
+
+The pathological examples are not just edge cases to acknowledge and dismiss. They are \emph{impossibility results} that constrain what any correct explanation of deep-learning success can look like. Specifically, they prove that any valid theorem of the form ``SGD finds a good solution'' must be \emph{conditional}: it must specify a property $X$ of the target such that when the target has property $X$, convergence is guaranteed. A theorem that applies to all targets, including OWF targets, cannot exist.
+
+Without the impossibility results, one might hope for an unconditional convergence theorem based on some combination of overparameterization, step-size tuning, or architectural choice. The impossibility results rule this out. They force the theory to name $X$. The pathologies are the instrument by which the question ``why does SGD work?'' becomes a well-posed, quantitative research question instead of a vague empirical observation.
+
+\subsection{The Complexity Measure That Governs the Hard Case Also Clocks the Easy Case}
+
+This is the deepest point, and the one that most directly refutes the reading ``typical beats worst case, so ignore the hard analysis.'' The Fourier gap, the SQ dimension, and the leap complexity (defined in the next section) are the quantities that make hard targets intractable. These same quantities also determine, quantitatively, how long SGD takes on the \emph{easy} targets it does solve. The worst-case analysis is not discarded after establishing a wall; it is the measurement instrument used on the other side of the wall.
+
+Barak et al.\ (arXiv:2207.08799) show this concretely for sparse parity: SGD takes $\tilde{\Theta}(n^k)$ steps, matching the SQ lower bound, and this same exponent governs the length of the plateau and the sharpness of the phase transition on the easy side of the problem (small $k$). The wall and the ramp are measured by the same ruler.
+
+\subsection{The Separation Is Qualitative, Not Quantitative}
+
+Ordinary worst-case analysis typically reveals a \emph{spread} on one axis: most inputs are fast, a few are slow. What the hardness results here establish is a qualitative cliff. For OWF targets, no efficient algorithm exists, full stop, conditional on crypto. The hard regime is not ``slower by a constant factor'' but ``outside the complexity class of efficient computation.'' This qualitative distinction is what makes optimization a genuine mystery rather than an engineering caveat. It is the difference between ``you might need more iterations'' and ``no algorithm of this type can solve this problem in polynomial time.''
+
+\subsection{The Safety Angle}
+
+The trapdoor OWF is not merely a mathematical construction. It is a model for a class of safety-relevant phenomena. A trapdoor function is easy to evaluate in one direction and hard to invert without a key. A network trained to implement a trapdoored behavior is therefore easy to produce (insert the trapdoor during training) and hard to detect (detecting it requires inverting the target, which is computationally hard). The computational gap between ``compute the answer'' and ``verify which program produced the answer'' is the formal statement of the asymmetry between capability and interpretability.
+
+Malach \& Shalev-Shwartz, ``When Hardness of Approximation Meets Hardness of Learning'' (arXiv:2008.08059, JMLR 2022), show that approximation hardness and learning/optimization hardness share a single root, making this link formally precise. Vardi, ``On the Implicit Bias in Deep-Learning Algorithms'' (arXiv:2208.12591, CACM 2023), surveys the broader implications.
+
+\section{The Positive Program: What Structure Does SGD Exploit?}
+
+The hardness results establish a wall and force the question: on which side of the wall do real targets lie, and what puts them there? Three related answers, leap complexity, the saddle-to-saddle staircase, and compositional hierarchy, collectively constitute the current best answer.
+
+\subsection{Leap Complexity and the Saddle-to-Saddle Staircase}
+
+Abbe, Boix-Adsera \& Misiakiewicz, ``SGD Learning on Neural Networks: Leap Complexity and Saddle-to-Saddle Dynamics'' (arXiv:2302.11055, COLT 2023), provide a quantitative framework for the SGD runtime on structured targets.
+
+Consider a target function $f^\star$ defined on the Boolean hypercube $\{0,1\}^d$. The \emph{leap} of a monomial $x_S = \prod_{i \in S} x_i$ is the size $|S|$ of the smallest subset $S$ such that $x_S$ is a Fourier coefficient of $f^\star$ not predictable from lower-order interactions. Informally, the leap measures the size of the largest ``irreducible'' interaction in the target. The main theorem of Abbe et al.\ (2023) states that SGD on a single-index or multi-index model requires time
+\[
+  \tilde{\Theta}\!\left(d^{\max(\mathrm{Leap}(f^\star),\, 2)}\right),
+\]
+where $d$ is the input dimension and $\tilde{\Theta}$ hides logarithmic factors. Targets with small leap (leap $= 1$ or $2$) are learned quickly. Targets with large leap are learned slowly, with time scaling polynomially in $d$ at the exponent given by the leap.
+
+The training dynamics exhibit a corresponding structure: the loss trajectory is a sequence of descents separated by flat plateaus, each plateau corresponding to a saddle point in the loss landscape. At each saddle, SGD is building up the Fourier coefficient of the next term in a hierarchical decomposition of the target. This is the \emph{saddle-to-saddle staircase}: training hops between saddles, and each hop corresponds to learning one ``step'' of the target's hierarchical structure.
+
+\begin{keybox}{Leap Complexity}
+The leap of a target $f^\star$ measures how large a single irreducible interaction it contains. SGD time scales as $d^{\mathrm{Leap}(f^\star)}$ (up to log factors). Real-world targets appear to have small leap, they are built from small interactions composed hierarchically, which is why SGD is fast on them. Adversarial or random targets have large leap, giving the super-polynomial wall.
+\end{keybox}
+
+The companion paper, Abbe, Boix-Adsera \& Misiakiewicz, ``The Merged-Staircase Property: A Necessary and Nearly Sufficient Condition for SGD Learning of Sparse Functions on Two-Layer Neural Networks'' (COLT 2022), shows that this hierarchical, staircase structure is not incidental: a target whose Fourier support can be ordered so that each term shares a coordinate with an earlier one (the merged-staircase property) is learnable by SGD in near-linear time, and, broadly, targets without such structure are not. Hierarchy is not a convenience that SGD happens to exploit; it is close to the dividing line between what gradient descent can and cannot learn efficiently.
+
+This picture, leap complexity and the staircase, is asymptotic and qualitative: it tells us that training proceeds saddle by saddle, but not what each saddle looks like or how long each plateau lasts. To see the staircase in complete, closed form, we turn to a model in which every step can be computed exactly.
+
+% === DLN learning-dynamics section (Day-4 merge) ===
+\section{Deep Linear Networks: An Exactly Solvable Saddle-to-Saddle Staircase}
+
+The previous section described the saddle-to-saddle staircase of gradient flow in abstract terms: a trajectory that lingers near a sequence of rank-increasing saddle points, escaping each one along a single unstable direction before settling at the next. For a general nonlinear network on the Boolean hypercube, this picture is asymptotic and qualitative. Deep linear networks offer something rarer, a setting where every step of the staircase can be written down in closed form, where conserved quantities can be identified explicitly, and where the connection between the optimisation path and the generalisation properties of the solution is fully transparent. This section develops that exact analysis.
+
+\subsection{Setup: Function Space Versus Parameter Space}
+
+A deep linear network with $L$ layers computes
+\[
+f(x) = W_L W_{L-1} \cdots W_1 x \;=:\; W x,
+\]
+where $W_l \in \mathbb{R}^{d_l \times d_{l-1}}$ is the weight matrix of layer $l$ and $W = W_L \cdots W_1 \in \mathbb{R}^{d_L \times d_0}$ is the \emph{end-to-end matrix}, the single linear map actually computed by the network. In the population limit with whitened inputs (input covariance equal to the identity), the squared loss reduces to
+\[
+\mathcal{L}(W) = \frac{1}{2} \|M - W\|_F^2,
+\]
+where $M = \Sigma_{YX} \Sigma_X^{-1}$ is the \emph{teacher matrix}, the optimal linear predictor, and $\|\cdot\|_F$ denotes the Frobenius norm. We write the singular value decomposition (SVD) of the teacher as $M = U \operatorname{diag}(s_1, \ldots, s_r, 0, \ldots, 0) V^\top$ with $s_1 \geq s_2 \geq \cdots \geq s_r > 0$; the columns of $U$ and $V$ are the left and right singular vectors.
+
+As a function of the end-to-end matrix $W$, the loss $\mathcal{L}$ is a simple convex quadratic. The interest, and the subtlety, lies entirely in the parameterisation: $W$ is not a free variable but is constrained to be a product of $L$ matrices, and those matrices are the actual parameters being optimised. This over-parameterisation creates a rich landscape. To see why, consider the simplest non-trivial case of depth $L = 2$ and a single scalar mode, so the network computes $w = w_2 w_1$ and the loss is $\ell = \frac{1}{2}(s - w_1 w_2)^2$. Setting the gradient to zero gives two families of critical points: the global minimum manifold $\{w_1 w_2 = s\}$, a hyperbola, and the origin $w_1 = w_2 = 0$. The Hessian at the origin is
+\[
+H = \begin{pmatrix} 0 & -s \\ -s & 0 \end{pmatrix},
+\]
+with eigenvalues $\pm s$. Because $s > 0$, the origin is a strict saddle point: it has one ascending and one descending direction. The loss is not convex as a function of $(w_1, w_2)$, even though it is convex in $W = w_1 w_2$.
+
+\begin{figure}[ht]\centering
+\begin{tikzpicture}[>=Stealth,scale=0.9]
+  \draw[->,gray] (-3,0)--(3,0) node[right]{$w_1$};
+  \draw[->,gray] (0,-3)--(0,3) node[above]{$w_2$};
+  \draw[navyblue,very thick,domain=0.36:2.8,samples=80] plot (\x,{1/\x});
+  \draw[navyblue,very thick,domain=-2.8:-0.36,samples=80] plot (\x,{1/\x});
+  \node[navyblue,anchor=west] at (1.6,1.55) {$w_1 w_2 = s$ (global minima)};
+  \draw[->,red!80!black,thick] (0.35,0.35)--(1.15,1.15);
+  \draw[->,red!80!black,thick] (-0.35,-0.35)--(-1.15,-1.15);
+  \draw[->,cyanvt!70!black,thick] (1.15,-1.15)--(0.35,-0.35);
+  \draw[->,cyanvt!70!black,thick] (-1.15,1.15)--(-0.35,0.35);
+  \fill[black] (0,0) circle (2.2pt);
+  \node[anchor=north west] at (0.1,-0.1) {origin (saddle)};
+\end{tikzpicture}
+\caption{The scalar deep-linear loss $\ell(w_1,w_2)=\tfrac12(s-w_1w_2)^2$. The global minima form the hyperbola $w_1w_2=s$, a connected manifold reflecting the rescaling gauge symmetry. The origin is a saddle: the loss falls along $w_1=w_2$ and rises along $w_1=-w_2$, so its Hessian $\bigl(\begin{smallmatrix}0&-s\\-s&0\end{smallmatrix}\bigr)$ has eigenvalues $\pm s$. Gradient flow escapes the origin and slides onto the minimum manifold.}
+\label{fig:dln-saddle}
+\end{figure}
+
+The same structure persists in the full matrix setting. Achour, Malgouyres and Gerchinovitz (2024) show that every critical point of $\mathcal{L}$ as a function of the weight matrices $(W_1, \ldots, W_L)$ has the form $W = P_S M$, where $S \subseteq \{1, \ldots, r\}$ and $P_S = U_S U_S^\top$ is the orthogonal projector onto the span of the left singular vectors of $M$ indexed by $S$. The loss at such a critical point is
+\[
+\mathcal{L}(P_S M) = \frac{1}{2} \sum_{\alpha \notin S} s_\alpha^2,
+\]
+the sum of squared singular values of the teacher that the network has not yet captured. Critical points are therefore indexed by which subset of teacher modes the student has learned: the global minimum corresponds to $S = \{1, \ldots, r\}$, recovering $W = M$ exactly, while every strict saddle corresponds to a proper subset $S \subsetneq \{1, \ldots, r\}$ and carries a positive loss. Crucially, there are no spurious local minima: every local minimum is global.
+
+There is a second source of geometric richness, which is gauge symmetry. The group $\mathrm{GL}_h = \mathrm{GL}_{d_1} \times \cdots \times \mathrm{GL}_{d_{L-1}}$ acts on the weight matrices by
+\[
+(W_1, \ldots, W_L) \mapsto (g_1 W_1,\; g_2 W_2 g_1^{-1},\; \ldots,\; W_L g_{L-1}^{-1}),
+\]
+and the end-to-end product $W = W_L \cdots W_1$ is invariant under this action, since consecutive factors of $g_l$ and $g_l^{-1}$ cancel telescopically. Every global minimiser $\theta^*$ therefore sits inside an entire orbit of dimension $\sum_{l=1}^{L-1} d_l^2$, so the set of global minima forms a continuous high-dimensional manifold in parameter space, far from a discrete set of isolated points.
+
+\subsection{Gradient Flow and the Conserved Balancedness}
+
+We now study the continuous-time gradient descent, or \emph{gradient flow}, $\dot{\theta}(t) = -\nabla_\theta \mathcal{L}(\theta(t))$. For a two-layer network this gives
+\[
+\dot{W}_1 = W_2^\top (M - W_2 W_1), \qquad \dot{W}_2 = (M - W_2 W_1) W_1^\top.
+\]
+Define the \emph{balancedness matrix} $G := W_2^\top W_2 - W_1 W_1^\top$. A direct computation gives
+\[
+\dot{G} = W_1 E^\top W_2 + W_2^\top E W_1^\top - W_2^\top E W_1^\top - W_1 E^\top W_2 = 0,
+\]
+where $E = M - W_2 W_1$ is the residual and the four terms cancel pairwise. The balancedness matrix is therefore a \emph{conserved quantity} of the gradient flow: whatever value $G(0)$ takes at initialisation, it holds for all time. More generally, at depth $L$ the conditions $W_{l+1}^\top W_{l+1} = W_l W_l^\top$ for all $l$ are preserved, defining the \emph{balanced manifold} $\mathcal{M}_\beta$ on which the trajectory lives once placed there. When the initialisation is small (all weights of order $\sigma \ll 1$), both $W_2^\top W_2$ and $W_1 W_1^\top$ are of order $\sigma^2$, so $G(0) \approx 0$: small initialisation places the trajectory near the balanced manifold.
+
+\subsection{The Function-Space ODE and the Neural Tangent Kernel}
+
+Staying on the balanced manifold $G = 0$, we can derive an autonomous ODE for the end-to-end matrix $W$ itself, without reference to the individual layer weights. Differentiating $W = W_2 W_1$ and substituting the gradient flow equations gives
+\[
+\dot{W} = (M - W) W_1^\top W_1 + W_2 W_2^\top (M - W).
+\]
+For diagonal weight matrices with balanced initialisation, one can show that $W_1^\top W_1 = (W^\top W)^{1/2}$ and $W_2 W_2^\top = (W W^\top)^{1/2}$, where the square root is the positive matrix square root. Substituting yields the \emph{function-space gradient flow}
+\[
+\dot{W} = (W W^\top)^{1/2} (M - W) + (M - W)(W^\top W)^{1/2}.
+\]
+Defining the \emph{neural tangent kernel (NTK) operator} for depth $L = 2$ as
+\[
+K[F] := (W W^\top)^{1/2} F + F (W^\top W)^{1/2},
+\]
+the equation takes the compact form $\dot{W} = K[M - W]$. The generalisation to arbitrary depth $L$ on the balanced manifold is
+\[
+\dot{W} = \sum_{k=1}^{L} (WW^\top)^{\frac{L-k}{L}} (M - W) (W^\top W)^{\frac{k-1}{L}},
+\]
+which can be interpreted as a sum of $L$ terms, each applying fractional powers of the left and right Gram matrices as a preconditioner to the residual. The NTK operator is not a fixed matrix but a \emph{state-dependent preconditioner}: its eigenvalues depend on the current end-to-end weights, and this dependence is the source of all the interesting dynamics to follow.
+
+\subsection{The Rich Regime: an Exact Saddle-to-Saddle Staircase}
+
+The function-space ODE $\dot{W} = K[M - W]$ becomes exactly solvable under one additional assumption: that the singular vectors of $W(t)$ are aligned with those of $M$ at all times. We write $W(t) = U \operatorname{diag}(w_1(t), \ldots, w_d(t)) V^\top$ with $w_\alpha(t) \geq 0$, so that the singular values evolve while the singular vector frames remain fixed. This alignment assumption is consistent with small balanced initialisation, where $W(0) \approx 0$ and the symmetry of the problem keeps the singular frames aligned.
+
+Under this assumption, a direct computation in the SVD basis gives
+\[
+(WW^\top)^{1/2} = U \operatorname{diag}(w_\alpha) U^\top, \quad (W^\top W)^{1/2} = V \operatorname{diag}(w_\alpha) V^\top, \quad M - W = U \operatorname{diag}(s_\alpha - w_\alpha) V^\top.
+\]
+Substituting into the function-space ODE, the two terms each contribute $U \operatorname{diag}(w_\alpha(s_\alpha - w_\alpha)) V^\top$, and the matrix equation decouples into $d$ independent scalar ODEs,
+\[
+\dot{w}_\alpha = 2 w_\alpha (s_\alpha - w_\alpha), \qquad \alpha = 1, \ldots, d.
+\]
+This is the \emph{logistic equation} for each mode $\alpha$, with growth rate $2 s_\alpha$ and carrying capacity $s_\alpha$. The NTK eigenvalue for mode $\alpha$ is $2 w_\alpha$, a state-dependent factor that amplifies learning in already-strong directions, creating a self-reinforcing feedback.
+
+The logistic equation has the explicit solution
+\[
+w_\alpha(t) = \frac{s_\alpha}{1 + \left(\frac{s_\alpha}{w_0} - 1\right) e^{-2 s_\alpha t}},
+\]
+where $w_0 = w_\alpha(0)$ is the (common, small) initial value. The time for mode $\alpha$ to travel from $w_0$ to a target $w_f$ close to $s_\alpha$ can be found by integrating $\dot{w} = 2w(s_\alpha - w)$ via partial fractions:
+\[
+t_\alpha = \frac{1}{2 s_\alpha} \ln \frac{w_f (s_\alpha - w_0)}{w_0 (s_\alpha - w_f)}.
+\]
+For fixed $w_0$ and fixed fractional convergence $w_f / s_\alpha$, this learning time scales as $t_\alpha \propto 1/s_\alpha$: modes with larger singular values are learned faster. Modes are therefore learned in strict decreasing order of their singular value, $s_1 > s_2 > \cdots > s_r$, and the timescales satisfy $t_1 \ll t_2 \ll \cdots \ll t_r$ when the $s_\alpha$ are well-separated.
+
+The resulting dynamics are precisely the \emph{saddle-to-saddle staircase} described in the previous section, now in closed form. Starting from small uniform initialisation $w_\alpha(0) = w_0 \ll s_r$, the student matrix is approximately zero and the trajectory is near the saddle $W = 0$ (corresponding to $S = \emptyset$). Around time $t \approx \frac{1}{2 s_1} \ln(s_1 / w_0)$, mode $1$ switches on: the student rapidly becomes $W(t) \approx w_1(t) u_1 v_1^\top$, a rank-one matrix, and the trajectory has escaped toward the saddle $P_{\{1\}} M$ with loss $\frac{1}{2}\sum_{\alpha \geq 2} s_\alpha^2$. At each subsequent transition, the rank increases by one, and the trajectory passes near the saddle $P_{\{1,\ldots,k\}} M$ before the $(k+1)$-th mode activates. Each saddle in the staircase is the best rank-$k$ approximation to the teacher, and the gradient flow performs a sequential, greedy SVD. In the language of the previous section, the leap complexity of learning the $k$-th singular mode is governed by the gap between $s_k$ and $s_{k+1}$: when this gap is large, the plateau at the rank-$(k-1)$ saddle is long and well-defined.
+
+The staircase is not only a statement about optimisation; it is a quantitative theory of a cognitive phenomenon. Saxe, McClelland and Ganguli (``A Mathematical Theory of Semantic Development in Deep Neural Networks,'' PNAS 2019) point the same mathematics at child development: the singular modes of the input-output correlations \emph{are} semantic distinctions, with broad category splits (animal versus plant) carrying larger singular values than fine ones (robin versus canary). The mode ordering $t_\alpha \propto 1/s_\alpha$ then becomes \emph{progressive differentiation}, the documented fact that children acquire coarse categories before fine ones, without any curriculum imposing that order, and the plateaus between sigmoids become the stage-like transitions of developmental psychology. The theory even predicts \emph{illusory correlations}: mid-sigmoid, a partially learned mode produces systematic false beliefs that later vanish, an error pattern observed in real children. An exactly solvable toy model issuing falsifiable predictions about human semantic development is the strongest available answer to the objection that linear networks are too simple to matter.
+
+\begin{figure}[ht]\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.78\linewidth,height=5.2cm,
+  xlabel={training time $t$},ylabel={singular value $w_\alpha(t)$},
+  domain=0:6,samples=220,ymin=0,ymax=3.35,xmin=0,xmax=6,
+  legend pos=south east,legend style={font=\small},
+  every axis plot/.append style={very thick}]
+  \addplot[navyblue] {3/(1+(3/0.05-1)*exp(-2*3*x))}; \addlegendentry{$s_1=3$}
+  \addplot[cyanvt!80!black] {2/(1+(2/0.05-1)*exp(-2*2*x))}; \addlegendentry{$s_2=2$}
+  \addplot[orange!85!black] {1/(1+(1/0.05-1)*exp(-2*1*x))}; \addlegendentry{$s_3=1$}
+\end{axis}
+\end{tikzpicture}
+\caption{Rich regime (small initialisation $w_0=0.05$). Each singular value follows the logistic law $w_\alpha(t)=s_\alpha/\bigl(1+(s_\alpha/w_0-1)e^{-2s_\alpha t}\bigr)$. Larger singular values switch on first ($t_\alpha\propto 1/s_\alpha$), so the modes are learned one at a time: the network climbs a staircase of low-rank saddles, rank $1\to2\to3$. This is the exactly-solvable form of the saddle-to-saddle staircase.}
+\label{fig:dln-rich}
+\end{figure}
+
+\subsection{The Lazy Regime: Frozen NTK and No Timescale Separation}
+
+The logistic ODE $\dot{w}_\alpha = 2 w_\alpha (s_\alpha - w_\alpha)$ contains the NTK factor $2 w_\alpha$, which is state-dependent and small at initialisation. If instead the network is initialised at a large value $w_0 \gg s_\alpha$ for all $\alpha$, the NTK is large from the outset. In this regime, as long as $w_\alpha$ has not changed much from $w_0$, we can freeze the NTK at its initial value: $2 w_\alpha \approx 2 w_0$. The ODE linearises to
+\[
+\dot{w}_\alpha \approx 2 w_0 (s_\alpha - w_\alpha),
+\]
+with solution $w_\alpha(t) = s_\alpha + (w_0 - s_\alpha) e^{-2 w_0 t}$. This is exponential convergence with a learning timescale $t^{\mathrm{lazy}} \sim 1/(2 w_0)$ that is \emph{identical for all modes}, independent of the singular value $s_\alpha$. There is no timescale separation, no low-rank bias, and no staircase: every component of $M$ is learned simultaneously. The network converges directly to the full OLS solution without passing through low-rank intermediates.
+
+The contrast with the rich regime is complete. In the rich regime the NTK is state-dependent (eigenvalue $2 w_\alpha$), creating a positive feedback loop that amplifies differences in $s_\alpha$ into a strict hierarchy of learning times. In the lazy regime the NTK is frozen at a large constant (eigenvalue $2 w_0$), erasing any signal about the structure of the task. With early stopping, the rich-regime trajectory recovers a low-rank signal while ignoring small-singular-value noise; the lazy-regime trajectory cannot distinguish signal from noise.
+
+\begin{figure}[ht]\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.78\linewidth,height=5.2cm,
+  xlabel={training time $t$},ylabel={weight $w_\alpha(t)$},
+  domain=0:0.6,samples=120,ymin=0.5,ymax=4.2,xmin=0,xmax=0.6,
+  legend pos=north east,legend style={font=\small},
+  every axis plot/.append style={very thick}]
+  \addplot[navyblue] {3+(4-3)*exp(-8*x)}; \addlegendentry{$s_1=3$}
+  \addplot[cyanvt!80!black] {2+(4-2)*exp(-8*x)}; \addlegendentry{$s_2=2$}
+  \addplot[orange!85!black] {1+(4-1)*exp(-8*x)}; \addlegendentry{$s_3=1$}
+\end{axis}
+\end{tikzpicture}
+\caption{Lazy regime (large initialisation $w_0=4$). With the NTK frozen at $2w_0$, every mode obeys $w_\alpha(t)=s_\alpha+(w_0-s_\alpha)e^{-2w_0 t}$ at the \emph{same} rate $2w_0$. All modes converge together and exponentially: no separation of timescales and no low-rank bias, the opposite of \ref{fig:dln-rich}.}
+\label{fig:dln-lazy}
+\end{figure}
+
+What determines which regime a network operates in? The key quantity is the ratio of the initialisation scale to the teacher's singular values. For a depth-$2$ network of width $n$ initialised at scale $\sigma$, a unified analysis due to Tu, Aranguri and Jacot (2024) replaces the scalar NTK $2 w_\alpha$ with the interpolating expression $2\sqrt{w_\alpha^2 + \tau^2}$, where $\tau = \sigma^2 \sqrt{n}$ is a threshold parameter. When $|w_\alpha| \ll \tau$ the effective learning rate is $\approx 2\tau$, the same for all modes (lazy behaviour); when $|w_\alpha| \gg \tau$ the effective rate is $\approx 2|w_\alpha|$, mode-dependent (rich behaviour). A single network can simultaneously have large-$s_\alpha$ modes that have crossed the threshold $|w_\alpha| \sim \tau$ and are accelerating through the rich-regime sigmoid, while small-$s_\alpha$ modes remain below the threshold in the slow linear phase. The crossover time $t^*_\alpha$ at which mode $\alpha$ enters the rich regime satisfies $s_\alpha (1 - e^{-2\tau t^*_\alpha}) = \tau$, which exists only when $s_\alpha > \tau$: modes whose singular value is smaller than the threshold never cross over and remain permanently lazy. This mixed dynamics provides a mechanism for grokking, in which the network first fits the training data via a frozen kernel and then, as modes cross the threshold, transitions to feature learning and achieves genuine generalisation.
+
+\subsection{Stochasticity, Flat Minima, and the Implicit Bias of SGD}
+
+All of the above concerns gradient flow, the noiseless continuous-time limit. In practice, stochastic gradient descent (SGD) introduces noise through mini-batch sampling, and this noise has consequences for which minimum the optimiser selects. A natural continuous model is the Langevin stochastic differential equation (SDE)
+\[
+d\theta_t = -\nabla \mathcal{L}(\theta_t)\, dt + \sqrt{\eta}\, \Sigma(\theta_t)^{1/2} dB_t,
+\]
+where $\eta$ is the learning rate, $\Sigma(\theta)$ is the covariance of the stochastic gradient noise, and $B_t$ is a standard Brownian motion. The probability density $p(\theta, t)$ of the parameters evolves according to the Fokker-Planck equation with probability current $j = -\nabla \mathcal{L}\, p - \frac{\eta}{2} \nabla \cdot (\Sigma p)$.
+
+Assuming stationary and isotropic noise $\Sigma = \sigma^2 I$, and imposing the thermal equilibrium condition $j = 0$, the stationary distribution satisfies $\nabla \ln p^* = -(2/(\eta \sigma^2)) \nabla \mathcal{L}$, which integrates to the Boltzmann distribution
+\[
+p^*(\theta) \propto \exp\!\left(-\frac{2}{\eta \sigma^2}\, \mathcal{L}(\theta)\right).
+\]
+The ratio $\beta = 2/(\eta \sigma^2)$ plays the role of an \emph{inverse temperature}. Small $\eta$ (low temperature) concentrates the distribution sharply on the loss minimisers; large $\eta$ (high temperature) spreads it broadly. At moderate temperature, the Boltzmann distribution assigns probability mass proportional to the volume of parameter space near each minimum at a given loss level: a flat basin, which occupies a large volume, receives more mass than a sharp one of equal depth. Because flat minima tend to be robust to small perturbations of the weights or small distributional shifts in the data, this entropic bias toward flat minima translates into a bias toward better generalisation. Menon (``The Geometry of the Deep Linear Network,'' arXiv:2411.09004, 2024) develops this thermodynamic viewpoint rigorously for the deep linear network, characterising the invariant manifolds and Riemannian geometry of the dynamics and deriving the Boltzmann entropy and a Riemannian Langevin description of stochastic gradient descent on the free energy, which makes the entropy-versus-accuracy trade-off sketched above precise in the one setting where it can be computed exactly.
+
+When the noise is anisotropic, $\Sigma(\theta)$ varies by direction, and the detailed-balance condition $j = 0$ may fail, producing non-equilibrium steady states. In directions where $\Sigma$ has large eigenvalues (high gradient variance), diffusion is strong and the trajectory escapes sharp regions of the landscape quickly. In flat directions the noise is smaller and the trajectory is stable. SGD therefore preferentially escapes sharp curvature directions while lingering in flat ones, introducing an implicit regularisation that cannot be captured by the loss function $\mathcal{L}$ alone.
+
+\begin{figure}[ht]\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.80\linewidth,height=4.8cm,
+  xlabel={parameter $\theta$},ytick=\empty,
+  domain=-4:4,samples=300,ymin=0,ymax=3.1,xmin=-4,xmax=4,
+  legend style={font=\small,at={(0.5,1.02)},anchor=south,legend columns=2}]
+  \addplot[black,very thick] {min(0.16*(x+2)^2, 1.3*(x-2)^2)}; \addlegendentry{loss $L(\theta)$}
+  \addplot[cyanvt,thick,fill=cyanvt!22,fill opacity=0.6] {1.9*exp(-2.2*min(0.16*(x+2)^2,1.3*(x-2)^2))} \closedcycle; \addlegendentry{$p^*\propto e^{-\beta L}$}
+\end{axis}
+\end{tikzpicture}
+\caption{Two minima of equal depth, one flat (left, small curvature) and one sharp (right, large curvature). The Boltzmann equilibrium $p^*\propto e^{-\beta L}$ weights each basin by its volume $\propto(\det H)^{-1/2}$, so the wide flat basin carries far more probability mass. Raising the temperature (larger learning rate $\eta$) sharpens the preference, giving SGD its implicit bias toward flat, better-generalising minima.}
+\label{fig:dln-flatsharp}
+\end{figure}
+
+\begin{keybox}{Deep Linear Networks as an Exactly Solvable Centrepiece}
+Deep linear networks make the abstract saddle-to-saddle staircase of gradient flow exactly computable. On the balanced manifold with small initialisation (the rich regime), the function-space gradient flow decouples into independent logistic equations $\dot{w}_\alpha = 2w_\alpha(s_\alpha - w_\alpha)$, giving learning times $t_\alpha \propto 1/s_\alpha$ and an explicit staircase of low-rank saddles $\{P_{\{1,\ldots,k\}} M\}_{k=0}^{r}$. With large initialisation (the lazy regime) the NTK freezes, timescale separation vanishes, and all modes are learned simultaneously without low-rank bias. Stochastic noise adds a further layer: SGD's implicit bias toward flat, large-volume basins, captured by a Boltzmann stationary distribution with inverse temperature $2/(\eta\sigma^2)$, links the stochastic optimisation dynamics directly to generalisation. Together, these results show concretely that which path optimisation takes, and which minimum it selects, are inseparable from the network's ultimate generalisation performance.
+\end{keybox}
+
+% === Day-4 lecture subsections (recording + slides + readings) ===
+\subsection{The Loss Landscape Has No Spurious Minima}
+
+Before asking how gradient-based training finds a good solution, one must ask whether the loss landscape itself permits bad solutions that training could get permanently stuck in. For deep linear networks the answer is reassuringly clean.
+
+Achour, Malgouyres, and Gerchinovitz (JMLR, 2024) carried out a careful second-order analysis of the loss landscape of a depth-$L$ deep linear network trained with the squared Frobenius-norm loss $\mathcal{L}(\theta) = \frac{1}{2}\|M - W_L \cdots W_1\|_F^2$, where $M$ is the teacher matrix and the input covariance is the identity. Their main structural result, under the assumption that all weight matrices are full rank and that the input covariance $\Sigma_X$ is full rank, is the following: every critical point of $\mathcal{L}$ is either a saddle point or a global minimum. There are no spurious local minima.
+
+The saddle points have a precise characterisation. If $M = \sum_{i=1}^{r_M} s_i u_i v_i^\top$ is the singular-value decomposition of the teacher, then every rank-$r$ critical point $\theta$ satisfies $\mu(\theta) = W_L \cdots W_1 = \sum_{i \in S} s_i u_i v_i^\top$ for some subset $S$ of $r$ indices. Each saddle point thus reconstructs a partial sum of the teacher's singular components, keeping some modes and discarding others. Because the loss at such a point equals $\frac{1}{2}\sum_{i \notin S} s_i^2$, it is strictly positive whenever $S$ omits at least one nonzero singular value, confirming that these critical points are not global minima.
+
+In function space the global minimum is unique: it is the ordinary-least-squares solution $W^\star = M$. In parameter space, however, there are infinitely many global minimisers, since any two parameter vectors $\theta$ and $g \cdot \theta$ related by the hidden gauge group
+\[
+G_d = \prod_{\ell=0}^{L} GL_{d_\ell}
+\]
+acting as $(W_1, \ldots, W_L) \mapsto (g_1 W_1 g_0^{-1}, \, g_2 W_2 g_1^{-1}, \ldots, g_L W_L g_{L-1}^{-1})$ produce the same product map $\mu(\theta) = W_L \cdots W_1$ and therefore the same loss. Quotienting out these $GL_n$ gauge symmetries at each hidden layer turns the continuum of degenerate global minima into a single equivalence class in function space. The gauge orbits can be characterised combinatorially by the rank pattern $\rho_{ij} = \mathrm{rank}(W_j \cdots W_i)$, and this gives a stratification of parameter space into orbits that share the same rank structure.
+
+The practical consequence for dynamics is immediate. Because no spurious local minimum exists, any descent algorithm that strictly decreases the loss can only plateau at a saddle point. A saddle point has at least one direction of negative curvature, so any perturbation, whether from noise, discrete steps, or the curvature of the trajectory itself, can in principle escape it. This is precisely what makes the saddle-to-saddle staircase described in the preceding section possible: training is not permanently trapped anywhere except at a global minimum, and the sequence of rank-$r$ saddles through which the network passes are transient waypoints, not absorbing states.
+
+\subsection{Edge of Stability}
+
+The analysis of the preceding sections treats gradient flow, the continuous-time idealisation of gradient descent with infinitesimally small step size $\eta$. Real optimisers use a finite $\eta$, and this discretisation introduces a qualitatively new phenomenon.
+
+For a loss that is $L_\mathrm{smooth}$-smooth and convex, the standard descent lemma guarantees that gradient descent decreases the loss as long as $\eta < 2 / L_\mathrm{smooth}$. A natural proxy for $L_\mathrm{smooth}$ is $\lambda_\mathrm{max}(\nabla^2 \mathcal{L})$, the largest eigenvalue of the Hessian, often called the sharpness. Cohen et al. (ICLR, 2021) documented a striking empirical phenomenon across a wide range of neural network architectures and tasks: when gradient descent is run with a fixed step size $\eta$, the sharpness rises during the early phase of training, and then, rather than continuing to grow or collapsing to zero, it settles into persistent oscillations centred near the value $2/\eta$. Cohen et al. named this behaviour the edge of stability.
+
+\begin{keybox}{Edge of Stability and the Flat-Minima Bias}
+Discrete gradient descent drives the sharpness $\lambda_\mathrm{max}(\nabla^2\mathcal{L})$ toward and then oscillates it around the stability threshold $2/\eta$. Because the trajectory cannot stably inhabit regions where the sharpness exceeds $2/\eta$, the optimiser implicitly steers toward flatter parts of the loss landscape, those with smaller maximum curvature. This connects the choice of learning rate to the geometry of the minimum found: a larger $\eta$ enforces a lower curvature budget, selecting flatter minima that tend to generalise better.
+\end{keybox}
+
+The mechanism is not fully understood analytically, especially outside convex settings, but the qualitative picture is consistent. As gradient descent descends into a sharper basin, the finite step size causes the iterates to overshoot, which effectively bounces the trajectory out of the sharp region. The sharpness cannot exceed $2/\eta$ in a sustained way because the dynamics become unstable precisely there. The result is that $\eta$ acts not only as a speed-of-convergence parameter but as an implicit curvature budget. This budget supplements the flat-minima bias already attributed to SGD noise in the Langevin picture: even without stochasticity, the discretisation of gradient descent alone restricts the set of accessible minima to those whose local curvature is moderate. The two mechanisms, noise-driven exploration and discretisation-driven curvature regularisation, thus reinforce each other in practice.
+
+\subsection{From Lazy to Rich: Feature Learning and Grokking}
+
+The initialisation scale $\gamma$, defined by drawing weights from $\mathcal{N}(0, \sigma^{-\gamma} I)$, continuously interpolates between two qualitatively different training regimes. In the lazy regime, reached when $\gamma$ is small (large initial weight norms), the Neural Tangent Kernel $K_0$ computed at initialisation remains approximately frozen throughout training. The dynamics in function space are therefore governed by the linear equation $\dot{W} \approx K_0(M - W)$, all singular values of the student converge to those of $M$ simultaneously, on a timescale set by $K_0$, and no feature learning occurs: the network's internal representations do not reorganise during training. In the rich regime, reached when $\gamma$ is large (small initial weight norms), the NTK evolves substantially during training, the balanced-and-aligned singular-value ODEs $\dot{w}_\alpha = 2(s_\alpha - w_\alpha)w_\alpha$ govern the dynamics, and the network learns singular modes sequentially in decreasing order of magnitude. This sequential process is an implicit low-rank regulariser: a network stopped early in the rich regime has captured only the most important components of $M$, whereas the same network in the lazy regime has learned all components at equal rates.
+
+The generalisation consequences differ accordingly. Early stopping in the rich regime yields a low-rank approximation of $M$ that discards small, potentially noisy, singular components, producing better generalisation on held-out data. The lazy regime converges faster but without this built-in simplicity preference.
+
+This lazy-to-rich lens offers a natural interpretation of grokking (Kumar, Bordelon, Gershman and Pehlevan, ``Grokking as the Transition from Lazy to Rich Training Dynamics,'' arXiv:2310.06110, ICLR 2024), the phenomenon in which a neural network first achieves near-perfect training accuracy while still generalising poorly (memorisation), then, after a prolonged plateau, abruptly generalises well. In the learning-dynamics framework, the initial memorisation phase corresponds to training in a near-lazy regime: the network fits the training data using a kernel that is approximately frozen at initialisation, without reorganising its internal representations. The delayed generalisation transition corresponds to the network crossing into a richer, feature-learning regime in which the NTK begins to evolve and low-rank implicit regularisation takes hold. As the network transitions, it discards the fine-grained memorised structure and converges toward a lower-rank, more generalisable representation of the input-output mapping.
+
+Tu, Aranguri, and Jacot (NeurIPS, 2024) showed that this transition is not always global: different singular modes of the same network can simultaneously be in the lazy or rich regime, depending on whether their associated singular values lie above or below a threshold $\tau = \sigma^2 \sqrt{n}$, where $\sigma$ is the noise level and $n$ is the number of training examples. In a typical network the large modes are initially rich while the small modes are initially lazy, so the network exhibits mixed dynamics: some features are learned sequentially and some are learned simultaneously. As training proceeds and the NTK evolves, more modes can cross this threshold and enter the rich regime, and this progressive crossing of modes is consistent with the long plateau followed by a sharp transition that characterises grokking. The precise connection between the mixed-dynamics threshold and the grokking transition remains an active research question, but the qualitative correspondence is compelling.
+
+\subsection{Beyond Linear Networks}
+
+The exact analytical results derived for deep linear networks, the saddle-to-saddle staircase, the logistic ODEs for singular values, the connection between initialisation scale and implicit bias, are special to the linear setting. Yet the phenomena they describe appear to be far more general.
+
+At the empirical level, Zhang, Saxe, and Latham (2025) documented saddle-to-saddle dynamics and an associated simplicity bias across a variety of architectures, including ReLU multilayer perceptrons and linear transformer attention layers. The loss curve of a nonlinear network trained on structured data frequently exhibits the same staircase of plateaus and descents that the deep linear theory predicts, with each descent corresponding to the incremental acquisition of a new feature or capability. This suggests that the saddle-to-saddle picture, while derived exactly only for linear networks, captures something real about the inductive biases of depth.
+
+On the analytical side, gated linear networks (GLNs) provide a tractable extension. In a GLN, each neuron's activation is multiplied by a binary gate that depends on the input but is held fixed during a given training phase. With the gate frozen, the effective network seen by the optimiser is piecewise linear, and many tools from the deep linear theory carry over: one can still derive conserved quantities, analyse rank dynamics, and characterise the set of critical points. Saxe et al.'s neural race reduction framework uses this construction to show how gated networks develop shared abstract representations across data classes, with neurons racing to represent common structure. Because the gate introduces a coupling between different linear pieces, the result is richer than the fully linear case but remains analytically tractable.
+
+A complementary direction uses tools from statistical field theory. By treating the parameters of a neural network as a random field and constructing a partition function over training trajectories, one can in principle compute correlation functions, free energies, and phase boundaries for the learning dynamics. This approach recovers the Boltzmann flat-minima bias as a leading-order result and aims to compute corrections due to non-Gaussian fluctuations and non-isotropic noise. Whether field-theoretic methods can yield quantitatively accurate predictions for realistic architectures is an open question.
+
+Simon et al., in their survey ``There Will Be a Scientific Theory of Deep Learning'' (arXiv:2604.21691, 2026), organise the emerging field they call \emph{learning mechanics} into five growing bodies of research: solvable idealised settings (the deep linear network of this section is the canonical example), tractable limits (the lazy and feature-learning regimes), simple mathematical laws (scaling laws), theories of hyperparameters (maximal-update parameterisation and its relatives), and universal behaviours shared across systems (the staircase, the edge of stability, grokking). In that taxonomy, this book's claim is that the first, second, and fifth bodies are not three subjects but one: the solvable settings, the limits, and the universal behaviours are all manifestations of the geometry of a singular loss landscape, and singular learning theory is the candidate for the quantitative backbone the survey calls for. The survey frames the central open challenge as constructing a theory that is simultaneously exact enough to make quantitative predictions and broad enough to apply to the architectures and data distributions used in practice. Deep linear networks are the clearest example of a setting where such a theory already exists in full, and the extensions sketched above represent the current frontier of bringing that exactness to bear on nonlinear, data-driven learning. In each case, the geometry of the loss landscape, its saddles, its flat minima, its curvature thresholds, and its gauge symmetries, is what determines both the path that training takes and the generalisation properties of the solution it finds.
+
+
+% === Further reading: training dynamics (Day-4 reading list) ===
+\subsection{Further Reading on Training Dynamics}
+
+The exact analysis of this section is the entry point to a fast-growing literature on the dynamics of learning. (Appendix~ef{ch:code}, Section~ef{sec:code-dln}, simulates the staircase and the conserved balancedness in forty lines of NumPy.) The following are good next steps, organised by the perspective they take.
+
+\begin{itemize}
+\item \textbf{The exact dynamics.} Saxe, McClelland and Ganguli, ``Exact solutions to the nonlinear dynamics of learning in deep linear neural networks'' (ICLR 2014; PNAS 2019), is the founding reference for the closed-form trajectories used here; the technical core is in its appendix.
+\item \textbf{The geometric and thermodynamic view.} Menon, ``The Geometry of the Deep Linear Network'' (arXiv:2411.09004, 2024), unifies the rigorous results into a dynamical-systems and thermodynamic framework, with invariant manifolds, Riemannian geometry, Boltzmann entropy, and a Riemannian Langevin account of stochastic gradient descent.
+\item \textbf{The algebraic-geometry view.} Pepin Lehalleur and Rimanyi, ``Geometry of Fibers of the Multiplication Map of Deep Linear Neural Networks'' (arXiv:2411.19920, 2024), studies the fibers of the matrix-multiplication map by quiver representation theory, computing their codimension and irreducible components and showing the network is only mildly singular. This is the bridge to the singular-learning-theory chapters.
+\item \textbf{The lazy/rich transition and grokking.} Kumar, Bordelon, Gershman and Pehlevan, ``Grokking as the Transition from Lazy to Rich Training Dynamics'' (arXiv:2310.06110, ICLR 2024), explains delayed generalisation as a kernel-to-feature-learning transition in a simple polynomial-regression model.
+\item \textbf{The alignment-relevant view.} Soligo, Turner, Rajamanoharan and Nanda, ``Emergent Misalignment is Easy, Narrow Misalignment is Hard'' (arXiv:2602.07852, ICLR 2026), reads emergent misalignment as an inductive-bias phenomenon: the broad, general solution is the easier, more stable attractor, a learning-dynamics statement about which program fine-tuning selects.
+\item \textbf{A curated list.} A continually updated reading list for these topics is maintained at \texttt{github.com/gcorlouer/iliad\_intensive\_training\_dynamics}.
+\end{itemize}

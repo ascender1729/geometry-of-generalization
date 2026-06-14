@@ -1,0 +1,218 @@
+\chapter{Representational Alignment}
+
+\section{The Puzzle: Why Do Different Models See the Same Things?}
+
+Here is a fact that should strike you as strange. Take two neural networks trained entirely independently: one is a vision transformer trained on ImageNet using contrastive learning, the other is a convolutional network trained on a different dataset with a different optimizer. Extract the intermediate representations each network builds for a shared set of inputs. Compare those representations. They are, in a precise measurable sense, the same.
+
+Now make it stranger. The phenomenon holds across modalities. A network trained on images and a network trained on text build representations that align with each other. It holds across the animal-machine boundary: representations in trained artificial networks align with those measured in macaque visual cortex and in human fMRI signals. It holds even when the training objectives are different, when the architectures differ by an order of magnitude in parameter count, and when the data distributions share only the broad statistical structure of natural experience.
+
+This is the \textit{convergence phenomenon}, and it is genuinely puzzling. The naive view of neural networks as function-fitting machines says there is no reason to expect any particular internal organisation as long as the output is correct. There are, after all, many functions that agree on a training set, and many network configurations that compute the same function. Why should the internals converge?
+
+The convergence phenomenon is also, potentially, one of the most important empirical facts for AI safety. If networks with different training histories and architectures converge to the same internal world-model, that world-model is not an artefact of any particular design decision. It is, in some sense, forced. Understanding what forces it, and whether the forcing is complete or partial, is the subject of this chapter.
+
+We begin with the empirical evidence, then turn to the two main theoretical proposals, the Platonic Representation Hypothesis and the Natural Abstraction Hypothesis, and close with the measurement methods used to detect alignment and the serious caveats that have accumulated since 2025.
+
+\section{The Convergence Phenomenon: What Is Actually Observed}
+
+\subsection{Across architectures and training regimes}
+
+The convergence of internal representations across independently trained networks was noted informally for some years before it became a subject of systematic study. The most full early synthesis is the survey by Sucholutsky et al., ``Getting Aligned on Representational Alignment'' (arXiv:2310.13018, 2023), which organises the cross-discipline evidence. The pattern is consistent: when networks are evaluated on a shared distribution of inputs, their intermediate feature spaces, measured by a variety of similarity metrics, are more similar to each other than chance would predict, and similarity increases as the networks grow larger and are trained on more data.
+
+\subsection{Across modalities}
+
+The cross-modal version of the phenomenon is more striking. A language model and a vision model, trained on entirely different data types with different objectives, nonetheless build representations of shared concepts (``dog'', ``Paris'', ``danger'') that are geometrically similar. This implies that the representations are not encoding surface statistics of the training medium, pixel correlations or token co-occurrences, but something more abstract about the underlying referents.
+
+\subsection{Against biological neural data}
+
+Alignment between artificial networks and biological neural recordings has been reported in the visual system (representational similarity analysis against macaque V4 and IT; encoding model comparisons against human fMRI) and, more tentatively, in language processing. The biological comparison is the most provocative version of the claim because it rules out the hypothesis that convergence is an artefact of shared engineering choices.
+
+\section{The Platonic Representation Hypothesis}
+
+\subsection{Statement of the hypothesis}
+
+The Platonic Representation Hypothesis (PRH) was proposed by Huh, Cheung, Wang, and Isola (arXiv:2405.07987, ICML 2024). It makes a claim that is stronger than merely observing convergence: it proposes that the endpoint of the convergence process is determined by the statistical structure of reality itself, not by any contingent choice of architecture or training procedure.
+
+\begin{keybox}
+\textbf{Platonic Representation Hypothesis.} As models are trained on more data with more capacity, their internal representations converge toward a single shared model of the world, a model that reflects the true latent structure of the data-generating process. This endpoint is not a human artifact; it is forced by the statistical structure of reality.
+\end{keybox}
+
+The hypothesis is named deliberately. In Plato's allegory, the shadows on the cave wall are imperfect projections of ideal forms that exist independently. The PRH claims that trained neural networks are, in effect, shadow-casters that are converging toward the ideal forms, the real latent structure of the world, as their capacity and data increase.
+
+\subsection{Three forces driving convergence}
+
+The paper identifies three distinct mechanisms that push representations toward a common endpoint.
+
+\subsubsection{Task pressure}
+
+If many different tasks are solved using the same representations, a shared representation is more efficient than task-specific ones. A network that solves more tasks is, ceteris paribus, more likely to develop general-purpose representations. This is the instrumental convergence argument applied to internal structure: different tasks exert pressure in the same direction when they are caused by the same latent variables in the world.
+
+\subsubsection{Model capacity and data scale}
+
+As model capacity and data volume increase, the space of solutions consistent with the training signal shrinks. In the limit of infinite data and capacity, the training signal uniquely determines the true data-generating distribution, and the optimal representation is therefore uniquely determined (up to symmetries). Convergence is thus what you expect at the asymptotic limit, and larger models are closer to that limit.
+
+\subsubsection{Simplicity bias}
+
+Networks trained by stochastic gradient descent have a systematic bias toward simpler solutions (see Chapter 5 for the SLT account of why this is). Simpler representations of the world are, by hypothesis, representations that capture real latent structure rather than idiosyncratic surface statistics. This connects the convergence phenomenon to the generalisation mystery: the same bias that makes networks generalise beyond their training sets also pushes their representations toward the true latent structure.
+
+\subsection{The PMI-kernel endpoint}
+
+The PRH does not merely claim that convergence occurs; it identifies what the limit looks like. The key technical claim is that contrastive and self-supervised learners optimise toward a representation in which the similarity between two points in representation space equals the \textit{pointwise mutual information} (PMI) of co-occurring observations:
+
+\[
+\mathrm{sim}(z, z') \;\longrightarrow\; \mathrm{PMI}(x, x')
+\]
+
+where $z = f(x)$ and $z' = f(x')$ are the learned representations and the PMI is computed over the joint distribution of co-occurring inputs (augmentation pairs, sentence-context pairs, and so on).
+
+\begin{anglebox}
+This is not an architectural choice. It is the \textit{mathematical optimum} of the InfoNCE objective. The underlying lemma, that the InfoNCE minimiser equals the PMI kernel, is established in a companion paper (arXiv:2402.01399, 2024). The PRH then argues that co-occurrence statistics in natural data reflect real causal-statistical structure in the world, so the PMI kernel over natural data is a representation of that structure.
+\end{anglebox}
+
+The PMI-kernel endpoint claim is in the body of the PRH paper, not in its abstract; cite carefully when referencing this specific technical content.
+
+\subsection{Temperature as an illustration}
+
+Furman, in the lecture, uses temperature as a motivating example. Temperature is not a primary physical quantity in the sense that position or momentum are. It is a \textit{statistical coarse-graining} of the micro-state of a system. Nevertheless, it is a coarse-graining forced by the statistical structure of thermodynamic systems: any agent that models the observable consequences of physical systems will be driven to represent something like temperature because temperature is what predicts those consequences most efficiently.
+
+The PRH generalises this intuition. Many of the concepts that human cognition, animal brains, and trained neural networks all represent, objects, agents, causality, number, may be statistical coarse-grainings forced by the structure of the physical world. An alien intelligence, trained on different sensory data with a different architecture, would nonetheless converge on representing temperature, because temperature is \textit{latent in the statistical structure of reality itself}.
+
+\section{The Natural Abstraction Hypothesis}
+
+The Natural Abstraction Hypothesis (NAH), developed in the MIRI/ARC lineage and articulated most systematically by John Wentworth in a series of LessWrong and Alignment Forum posts, makes a closely related but distinct claim.
+
+\begin{keybox}
+\textbf{Natural Abstraction Hypothesis.} High-level abstractions that generalise across contexts are those that carry \textit{redundant information at a distance}: the abstraction is the summary statistic of a local region that is most informative about distant regions of the world. These summaries are forced by the structure of the physical world, not by cognitive convention, and diverse intelligent systems will therefore converge on them.
+\end{keybox}
+
+The information-theoretic core of the NAH is that a ``natural abstraction'' is approximately defined as the Markov blanket summary: given a decomposition of the world into local regions, the abstraction is the sufficient statistic of one region for predicting another region far away, with the intermediate variables screened off. Because the structure of physics determines what is predictable at a distance (things like energy, momentum, charge, temperature, agent-identities), the abstractions are determined by physics, not by the observer.
+
+The NAH and PRH are complementary. The PRH focuses on what the endpoint of representation learning looks like in neural networks and grounds it in the PMI kernel. The NAH focuses on why certain abstractions appear across diverse systems and grounds it in information theory and the structure of physical causation.
+
+\begin{flagbox}
+The NAH currently exists primarily at the level of agenda and theorems-in-posts; there is no canonical arXiv paper or peer-reviewed formalisation. It should be cited as a research agenda rather than an established result.
+\end{flagbox}
+
+\section{Measurement: How Representational Alignment Is Detected}
+
+Understanding the theory is one thing. Detecting alignment empirically requires measuring the similarity between high-dimensional representation spaces, which is a non-trivial statistical problem. Several methods are in common use, each with distinct properties and failure modes.
+
+\subsection{Centered Kernel Alignment (CKA)}
+
+CKA (Kornblith et al., NeurIPS 2019) computes a normalised similarity between the kernel matrices $K_A = \Phi_A \Phi_A^T$ and $K_B = \Phi_B \Phi_B^T$ where $\Phi_A, \Phi_B \in \mathbb{R}^{n \times d}$ are the activation matrices of the two networks on a shared set of $n$ inputs:
+
+\[
+\mathrm{CKA}(K_A, K_B) = \frac{\|K_A^c K_B^c\|_F}{\|K_A^c\|_F \|K_B^c\|_F}
+\]
+
+where $K^c$ denotes centering. CKA is invariant to orthogonal transformations and isotropic scaling, which makes it more useful than raw correlation for comparing representations that may have been permuted or rescaled.
+
+\begin{flagbox}
+CKA has known pathologies. The ``Aristotelian'' critique (discussed in Section \ref{sec:caveats} below) argues that CKA inflates apparent alignment because it is dominated by global geometry (mean directions, principal components) and is insensitive to local structure. Two representation spaces can have high CKA while being locally very different. The lecture refers to an ``Aristotelians paper'' criticising CKA; the systematic statement of this critique with architectural confounders is developed in the work discussed in Section \ref{sec:caveats}.
+\end{flagbox}
+
+\subsection{SVCCA and CCA-based methods}
+
+Singular Vector Canonical Correlation Analysis (SVCCA, Raghu et al., NeurIPS 2017) first projects each representation onto its top principal components, then computes canonical correlations. CCA-based methods are invariant to invertible linear transformations, which is stronger invariance than CKA but may discard information. These methods were among the earliest used to establish layer-wise alignment between trained networks.
+
+\subsection{Model stitching}
+
+Model stitching is a more functionally grounded test of alignment. Take network $A$ and network $B$ of the same architecture trained independently. At some intermediate layer, insert a learned linear map $W$ that transforms the representation of $A$ into the representation space of $B$. Freeze all weights except $W$ and retrain only $W$ on the task. If the resulting stitched network achieves good performance, the representations at the stitching point are (up to a linear map) interchangeable.
+
+\begin{anglebox}
+Model stitching is a stronger test than similarity metrics because it measures \textit{functional equivalence}, not just geometric similarity. If the stitched model works, then the information content needed to solve the task is genuinely shared between the two representation spaces. Lenc and Vedaldi (2015) and Bansal et al. (2021, ``Revisiting Model Similarity'') demonstrated this for vision networks; the result has been replicated in language models.
+\end{anglebox}
+
+A participant in the lecture session raised the NTK in connection with kernel alignment. Furman's response is worth recording precisely: the kernels used in CKA and related methods are \textit{feature-map kernels} computed from intermediate layer activations, not the NTK (which is defined at the output level and governs training dynamics). NTK-based representational comparison is possible but is not what the standard alignment literature measures.
+
+\subsection{Mutual $k$-nearest-neighbours}
+
+Mutual $k$-NN alignment computes, for each input, the set of its $k$ nearest neighbours in representation space $A$ and in representation space $B$, then measures the overlap between these sets. This is a local similarity measure: it asks whether the local neighbourhood structure of the representation is preserved, which is a weaker condition than global geometric alignment.
+
+Mutual $k$-NN is more sensitive to fine-grained local structure than CKA and is less susceptible to being dominated by principal components. It is used in the alignment literature as a complement to CKA to check whether apparent alignment is a global artefact or a genuine local phenomenon.
+
+\subsection{A note on what these methods can and cannot show}
+
+All of these methods measure \textit{similarity} of representation geometry; none of them directly measure whether the underlying causes of the similarity are the ones the PRH proposes. Demonstrating that two networks have similar CKA does not, by itself, establish that their representations reflect the latent structure of the data-generating process. The causal interpretation requires additional argument. The measurement methods establish the phenomenon; explaining it is the job of the theory.
+
+\section{Caveats and the 2025-2026 Corrections}
+\label{sec:caveats}
+
+The PRH was published in 2024 to considerable attention. By 2025-2026, two serious empirical and conceptual challenges had emerged that qualify its claims substantially. A book that did not engage with these would be giving a misleading picture of the state of the field.
+
+\subsection{Back into Plato's Cave}
+
+``Back into Plato's Cave'' (arXiv:2604.18572, 2026) provides direct empirical evidence that the apparent alignment observed in standard benchmark conditions may be a small-sample artefact. The paper's central finding is that the representational alignment measured by CKA and related metrics \textit{reverses at scale}: using more evaluation inputs (moving from the typical $\sim\!1000$ probe examples to tens of thousands) reveals that models that appeared aligned are not, and apparent convergence between vision and language models weakens substantially when evaluated more carefully.
+
+\begin{flagbox}
+If this result holds up, it is a significant challenge to the PRH's empirical base. The convergence phenomenon may be real but considerably weaker and more context-dependent than the 2024 framing suggested. The alignment that survives more careful measurement is narrower in scope.
+\end{flagbox}
+
+\subsection{The Aristotelian view}
+
+``An Aristotelian View of Representational Alignment'' (arXiv:2602.14486, 2026) argues that what the standard metrics detect as ``alignment'' is substantially confounded by architectural and scale factors rather than reflecting genuine convergence of learned content. The paper's name is a deliberate contrast to the PRH's Platonism: where Plato locates the real in ideal forms independent of the observer, Aristotle locates the real in the particulars, and this paper argues that the particulars, width, depth, training data volume, optimiser, explain most of the measured alignment.
+
+The specific technical arguments are:
+
+\begin{enumerate}
+\item \textbf{Width and depth confounders.} Models of similar width and depth have more similar CKA scores than models with different architectural choices, regardless of training data or objective. Global CKA is therefore partly measuring ``looks like a transformer of size $X$'' rather than ``learned the same world-model.''
+\item \textbf{Global vs.\ local.} When global similarity metrics are replaced by local ones (mutual $k$-NN, local neighbourhood structure), the apparent cross-architecture and cross-modality alignment largely disappears. Only \textit{local} alignment, within architecturally similar models trained on similar data, survives the more stringent test.
+\end{enumerate}
+
+\begin{anglebox}
+The Aristotelian critique does not necessarily refute the PRH's theoretical proposal; it challenges the empirical evidence offered for it. If only local alignment survives careful measurement, the convergence phenomenon is real but considerably less universal than the original framing claimed.
+\end{anglebox}
+
+\section{What Is Genuinely New and What Was Already Known}
+
+A careful reader will notice that several components of the PRH story connect to ideas with longer histories. It is worth being precise about what is original.
+
+\subsection{What was already known before the PRH}
+
+\begin{itemize}
+\item \textbf{Representational similarity methods.} CKA, SVCCA, and related metrics predate the PRH. The observation that trained networks develop similar representations had been noted in the vision literature since at least 2017.
+\item \textbf{The information-theoretic grounding of contrastive learning.} The result that InfoNCE optimisation recovers mutual information (and the related result that the optimal representation is the PMI kernel) is a mathematical consequence of the InfoNCE objective, not a new discovery. The companion paper (arXiv:2402.01399) makes this explicit.
+\item \textbf{The natural abstractions idea.} The proposal that certain abstractions are forced by the structure of the physical world substantially predates the PRH; Wentworth's NAH develops this in the alignment context from around 2021.
+\item \textbf{Convergent instrument evolution.} The observation that different civilisations independently develop the same measuring instruments (thermometers, clocks, weighing scales) because they are measuring the same objective quantities is a standard argument in philosophy of science.
+\end{itemize}
+
+\subsection{What the PRH genuinely contributes}
+
+\begin{itemize}
+\item \textbf{The unification.} The PRH brings together empirical representational alignment, the PMI optimality result, and the natural abstractions idea into a single coherent framework, naming and making precise a phenomenon that had been noted in scattered form.
+\item \textbf{The PMI-kernel identification.} Making explicit that the endpoint is the PMI kernel of co-occurring observations, and connecting this to the structure of self-supervised learning objectives, is a genuine clarification.
+\item \textbf{The three-forces decomposition.} Separating task pressure, model scale, and simplicity bias as three distinct mechanisms is analytically useful even if none of the individual mechanisms is new.
+\item \textbf{The framing for safety-relevant questions.} The PRH makes precise a question that is important for AI safety: if models converge to the same world-model, is that world-model safe? Convergence to a shared representation of reality would be a reason to take interpretability results from one model as informative about others. The caveats matter here: if alignment is weaker than claimed, this safety argument is correspondingly weaker.
+\end{itemize}
+
+\subsection{The connection to natural abstraction and safety}
+
+The lecture frames the PRH as stronger than ``instrumental convergence.'' Instrumental convergence (Omohundro, Bostrom) says that any sufficiently capable agent pursuing almost any goal will develop certain instrumental sub-goals (self-preservation, resource acquisition). The PRH's claim is structurally different: it says that the \textit{representations} themselves, not just the instrumental goals, converge, and they do so because they are tracking real structure in the world.
+
+For safety, the implications cut both ways. On one hand, if networks converge to accurate representations of reality, that is some evidence that their world-models are not arbitrarily alien. On the other hand, the convergence is to the statistical structure of the training distribution, and that distribution can be far from the distribution of situations that matter for safety. Convergent representations of the world as observed in training data are not the same as convergent representations of the world as it is in deployment.
+
+\begin{flagbox}
+The connection between the PRH/NAH and concrete safety arguments is at the level of an agenda, not a theorem. The mechanisms proposed are plausible and the empirical phenomenon is real (modulo the 2026 caveats), but the chain from ``representations converge'' to ``models are interpretable and predictable'' requires substantially more argument than the current literature provides.
+\end{flagbox}
+
+\section{The Compositional Data Structure Account}
+
+One additional body of work deserves attention because it provides a more mechanistic account of why networks learn structured representations. Cagnetta, Petrini, Tomasini, Favero, and Wyart, ``How Deep Neural Networks Learn Compositional Data: The Random Hierarchy Model'' (arXiv:2307.02129, \textit{Physical Review X} 14:031001, 2024), study a hierarchical generative model in which the data is produced by a compositional process. Their main results are:
+
+\begin{enumerate}
+\item Deep networks trained on data from a hierarchical generative model provably learn representations that are invariant to swapping equivalent generative sub-groups, they recover the hierarchical structure of the data.
+\item The sample complexity is determined by when low-level feature-class correlations become statistically detectable, not by the overall dimensionality of the data.
+\end{enumerate}
+
+This is a rigorous, constructive account of one mechanism by which the PRH's prediction could come true: if the world has hierarchical compositional structure (which there are physical reasons to expect), and if networks trained on world-data learn that structure (as this paper shows for formal hierarchical models), then networks trained on real data will converge to representations of that hierarchical structure.
+
+\section{Summary}
+
+The convergence phenomenon, that independently trained networks develop similar internal representations, is robustly observed across architectures, training regimes, and (more tentatively) modalities and biological systems. The Platonic Representation Hypothesis (Huh et al., arXiv:2405.07987, ICML 2024) proposes that this convergence is driven toward a fixed endpoint determined by the statistical structure of reality, identified technically as the PMI kernel of co-occurring observations. Three forces are proposed: task pressure, model scale, and simplicity bias. The closely related Natural Abstraction Hypothesis (Wentworth, LessWrong/Alignment Forum) grounds the same prediction in the information theory of redundant information at a distance.
+
+Measurement methods for representational alignment include CKA (global, metric-based, known to be susceptible to architectural confounders), SVCCA (linear-invariant, principal-component-based), model stitching (functionally grounded, strongest test of genuine interchangeability), and mutual $k$-NN (local, less susceptible to global artefacts).
+
+Two significant 2026 corrections qualify the picture. ``Back into Plato's Cave'' (arXiv:2604.18572) presents evidence that measured alignment is a small-sample artefact that weakens at scale. ``An Aristotelian View'' (arXiv:2602.14486) argues that global CKA-based alignment is substantially confounded by architectural similarity, and that only local alignment survives more careful evaluation.
+
+What is genuinely new in the PRH is the unification of these threads, the PMI-kernel identification, and the framing for safety-relevant questions. What was already known includes the measurement methods, the mathematical optimality of PMI under InfoNCE, and the natural-abstractions idea. The Cagnetta et al.\ random hierarchy model provides a mechanistic, rigorous account of how networks can learn to represent the compositional structure of hierarchically generated data.
+
+The honest conclusion is that the convergence phenomenon is real, theoretically motivated, and safety-relevant, but more constrained than the boldest readings of the PRH suggest. Understanding its scope and limits is an active empirical programme.

@@ -1,0 +1,196 @@
+\chapter{Terminology: A Plain-Language Reader}
+\label{ch:terms}
+
+\begin{quotebox}
+This chapter is a reference you can return to at any time. Every technical term used in the main chapters appears here, explained in plain language with the intuition first. Read it before the formal chapters, or dip back in whenever a word feels slippery. The terms are grouped thematically so that related ideas sit together; an alphabetical index at the end of each group points you to the formal treatment in the body of the book.
+\end{quotebox}
+
+The day this material was first taught, the room spent the first twenty minutes stalled on vocabulary. Words like \textit{singular}, \textit{LLC}, \textit{uniform convergence}, and \textit{induction head} were being used as though they were already shared currency, but they were not. This glossary exists so that vocabulary is never the bottleneck. Each entry gives you the shortest honest description of what a term means and why it is on the table at all.
+
+\section{The Three Mysteries: The Spine of the Subject}
+
+Everything in this book orbits three questions about why deep learning works. They are called mysteries because each one has a clean formal statement and no clean formal resolution. Distinguishing them precisely is the first move.
+
+\begin{description}
+
+\item[Approximation.] Does a good answer even exist inside the network? Formally: can the network's parameters be set so that it computes the target function at all, ignoring the question of how training proceeds? This is a pure existence question. It asks nothing about whether training will find the good setting, only whether one is present in the parameter space. The Universal Approximation Theorem is an answer to this question, and as we will see, it is a nearly empty answer.
+
+\item[Generalization.] Does doing well on the practice set mean doing well on new data? Low error on the training data does not automatically imply low error on unseen test data. The gap between the two is the \textit{generalization gap}. Classical theory tried to bound this gap using the flexibility of the model class. Zhang et al.\ (2017, arXiv:1611.03530) showed that the classical approach is broken: the same network class, trained by the same algorithm, generalizes on real data and memorizes random noise. The explanation cannot live in the class alone.
+
+\item[Optimization.] Can the training procedure actually find the good answer, and find it quickly? The loss surface of a neural network is a wildly non-convex landscape with many hills, valleys, and saddle points. There is no general guarantee that walking downhill reaches the best valley. That simple gradient descent reliably reaches good solutions on real tasks is the optimization mystery. It is a \textit{computational} question, not a statistical one, and that distinction matters.
+
+\end{description}
+
+\begin{keybox}
+These three questions are logically independent. Approximation asks whether a good solution exists. Generalization asks which solution is chosen. Optimization asks whether and how fast the training procedure reaches it. Only optimization is intrinsically about the training algorithm; approximation and generalization can be posed without specifying one.
+\end{keybox}
+
+\section{Core Objects: Parameters, Loss, and Training}
+
+\begin{description}
+
+\item[Parameters (weights).] The adjustable knobs of a neural network, typically billions of real numbers. Training is a search over the space of all possible settings of these numbers. \textit{Parameter space} is the abstract high-dimensional space in which every point represents one complete setting of all the weights.
+
+\item[Loss.] The error score that training tries to minimise. \textit{Train loss} is the error measured on the data the network was trained on. \textit{Test loss} is the error measured on held-out data the network has never seen. The generalization gap is roughly the difference between the two.
+
+\item[SGD (Stochastic Gradient Descent).] The standard training algorithm. At each step, pick a small random subset of the training data (a \textit{mini-batch}), compute which direction in parameter space reduces the loss on that batch, and nudge the weights a small step in that direction. Repeat. ``Stochastic'' means the gradient is estimated from a random mini-batch rather than the whole dataset. Nearly all deep learning training is a variant of this basic loop.
+
+\item[Non-convex.] A loss landscape is non-convex when it has multiple distinct valleys, ridges, and saddle points rather than a single smooth bowl. In a convex landscape, any local minimum is the global minimum and gradient descent is guaranteed to find it. In a non-convex landscape, those guarantees evaporate. That SGD works anyway on real problems is the heart of the optimization mystery.
+
+\item[Function vs.\ program.] A \textit{function} is the input-output behaviour of a system: what output appears for each possible input. A \textit{program} is the internal mechanism or algorithm that produces those outputs. A lookup table and a real algorithm can compute the same function but are different programs. This distinction is load-bearing throughout the book. Simplicity, in the sense relevant to generalisation, is only definable over programs (via description length), not over functions. Safety questions are almost always questions about which program was learned, not merely which function it computes.
+
+\end{description}
+
+\section{Capacity and Classical Theory}
+
+These are the words of the pre-2017 consensus. Understanding them precisely is necessary to understand exactly what Zhang et al.\ (2017) broke.
+
+\begin{description}
+
+\item[Capacity.] How flexible or expressive a model class is: how many qualitatively different patterns it can fit. A model with high capacity can fit almost any dataset, including pure noise. Classical theory said low capacity relative to the dataset size should produce good generalisation.
+
+\item[VC dimension.] A classical measure of capacity named after Vapnik and Chervonenkis. Roughly, it counts the largest set of points the model class can classify in every possible way (``shatter''). Old theory: if the VC dimension is small relative to the number of training examples, the model generalises. Deep networks have enormous VC dimension relative to any practical dataset, yet they generalise. That is the paradox.
+
+\item[Rademacher complexity.] A data-dependent refinement of VC dimension. It measures how well the model class can fit random label assignments on a given dataset. If it cannot fit random labels well, it should not be memorising noise, and classical theory predicts good generalisation. Zhang et al.\ showed that deep networks fit random labels perfectly, making Rademacher complexity vacuous as a generalisation certificate.
+
+\item[Bias-variance tradeoff.] The classical claim that model complexity should be tuned to a sweet spot: too simple and the model underfits (high bias), too complex and it overfits (high variance), producing a U-shaped test-error curve as a function of complexity. Deep networks live far to the complex end of this curve and should, classically, be in the overfitting regime. They are not.
+
+\item[Double descent.] The empirically observed generalisation curve in modern settings: error decreases, then rises sharply near the interpolation threshold (where the model just barely fits the training data), then decreases again as the model is made still larger. The classical U-shape is only the first part of this picture. Double descent breaks the simple U-shape story and is one of the phenomena any serious theory of deep learning must explain.
+
+\item[Uniform convergence.] The classical proof technique for generalisation bounds. The idea is to bound the worst-case gap between train and test error simultaneously over all models in the class, so the bound holds no matter which model training selects. Nagarajan and Kolter (2019, arXiv:1902.04742) proved that this technique is provably inadequate for deep learning: any bound derived by uniform convergence is vacuous in overparameterised settings. A valid theory must reason about the specific solution that SGD selects, not a worst-case over the whole class.
+
+\item[Overparameterisation.] Having many more parameters than training examples. Classical theory predicts that overparameterised models should overfit severely. Empirically, the opposite is often true: more parameters help generalisation. Understanding why is one of the core open problems.
+
+\item[Interpolation.] Fitting the training data exactly, achieving zero training error. Modern large networks routinely interpolate and still generalise well on test data. Classical theory had no room for benign interpolation; the modern theory must explain it.
+
+\item[Inductive bias.] The built-in preferences of a model or training procedure that cause it to favour some solutions over others before any data is seen. A hard inductive bias forbids certain solutions entirely (e.g., a linear model cannot represent nonlinear functions). A \textit{soft inductive bias} (Wilson, arXiv:2503.02113) keeps a large flexible hypothesis space but assigns higher implicit probability to simpler solutions, so that when multiple solutions fit the data equally well, simpler ones win. Wilson's argument is that this soft bias, not constrained capacity, is what makes deep learning generalise.
+
+\end{description}
+
+\section{Approximation Theory Words}
+
+\begin{description}
+
+\item[Universal Approximation Theorem (UAT).] The result (Cybenko 1989; Hornik et al.\ 1991; Leshno et al.\ 1993) that a neural network with a single hidden layer and sufficiently many units can approximate any reasonable function to any desired accuracy. It is an existence statement with no resource bound attached. As we will see in the approximation chapter, it is essentially useless as an explanation of why deep learning works: it holds for shallow and deep nets alike, says nothing about how many units are needed, and says nothing about whether training will find the approximating solution.
+
+\item[Curse of dimensionality.] When you make the UAT quantitative, the cost of approximation blows up exponentially with the input dimension $n$. Poggio et al.\ (2017, arXiv:1611.00740) show that approximating a generic smooth function of $n$ variables to accuracy $\varepsilon$ requires $O(\varepsilon^{-n/m})$ network units, and this is essentially optimal. For a $224 \times 224$ image, $n \approx 150{,}000$, making generic approximation astronomically expensive. That real networks succeed means real targets cannot be generic.
+
+\item[Compositional structure (hierarchically local).] The special structure that real-world targets have and generic functions lack. A compositionally structured function is built by composing many small, low-dimensional pieces arranged in a hierarchy: in vision, pixels become edges, edges become parts, parts become objects. The effective dimension of each piece is small, even if the full input is high-dimensional. Poggio et al.\ show that a depth-matched deep network can approximate such functions with cost that grows \textit{linearly} in $n$ rather than exponentially, because each layer only needs to approximate a low-dimensional constituent.
+
+\item[Depth separation.] A theorem that exhibits a specific function that a deep network (of depth $k$) can represent with polynomially many units, while any shallower network requires exponentially many. Telgarsky's sawtooth construction (a function with $2^k$ linear pieces achievable at depth $k$) and the Eldan-Shamir (2016) result for radial functions are canonical examples; parity functions (Hastad's theorem) are another. Depth separation gives the formal justification for why depth matters: it is the mechanism by which hierarchical compositional structure translates into parametric savings.
+
+\item[Expressivity vs.\ learnability.] A key distinction. \textit{Expressivity} says a network architecture can represent a function (it exists in the parameter space). \textit{Learnability} says gradient descent will actually find it. These can come apart: some depth-separating functions are expressible in deep nets but have exponentially small gradients, so SGD never reaches them (Malach and Shalev-Shwartz). The approximation chapter establishes existence; the optimization chapter must then explain findability.
+
+\end{description}
+
+\section{Optimization and Hardness Words}
+
+\begin{description}
+
+\item[One-way function (cryptographic hardness).] A function that is easy to compute in one direction but computationally infeasible to invert. Networks can express functions built from one-way functions, which proves that some learning problems are \textit{computationally} hard even when enough data exists to determine the answer statistically. This is the formal justification for taking computational hardness seriously: the optimization mystery is not merely that the landscape is complicated, but that some expressible targets are provably near-impossible to learn by any efficient algorithm.
+
+\item[Statistical hardness vs.\ computational hardness.] \textit{Statistical hardness} means there is not enough data to determine the correct answer. \textit{Computational hardness} means the data is sufficient but no efficient algorithm can extract the answer in reasonable time. The deep learning optimization mystery is computational, not statistical. This is why a pure Bayesian or information-theoretic analysis misses it: Bayesian inference in principle has enough information, but computing the Bayesian posterior may be intractable.
+
+\item[Sparse parity.] A standard toy problem used to study optimization hardness. The task is to predict the XOR of $k$ specific bits among $n$ input bits, where the relevant $k$ bits are unknown. Statistically, a polynomial number of examples suffices to identify the answer. Computationally, finding the answer by gradient descent is near the hardness limit. Sparse parity is the canonical ``model organism'' for studying why SGD struggles or succeeds in the near-hard regime.
+
+\item[Plateau and phase transition.] During training on hard problems, the loss often sits flat for a long time (a \textit{plateau}) and then drops sharply (a \textit{phase transition}). The network appears to make no progress and then suddenly solves the problem. This is not a training failure; it reflects the discrete nature of the program the network is learning to implement.
+
+\item[Grokking.] A dramatic version of the plateau-then-transition phenomenon, first reported by Power et al.\ (2022). The training loss reaches zero (the network memorises the training data), and then, much later, the test accuracy suddenly jumps to near-perfect, long after any obvious learning signal has disappeared. Grokking is interpreted as the network switching from a memorising lookup-table program to a structured algorithmic program that actually generalises; it is one of the clearest empirical demonstrations that the function-vs-program distinction matters.
+
+\item[Saddle-to-saddle dynamics and staircase learning.] Abbe et al.\ describe training as a sequence of transitions between saddle points in the loss landscape, with the network making discrete progress at each transition. The \textit{leap complexity} of a target function is the size of the largest single jump required. A \textit{staircase} function (leap-1 at each step) can be learned incrementally and efficiently; a bare hard monomial forces one large jump and is slow. Training time scales as $d^{\mathrm{leap}}$ where $d$ is the input dimension.
+
+\item[Fourier gap and hidden progress.] Barak et al.\ (2022) showed that on a flat training plateau for sparse parity, SGD is not actually stuck: it is slowly amplifying a tiny signal in the Fourier spectrum of the weight matrix that selects for the relevant input bits. The network looks stationary by any coarse measure but is making ``hidden progress'' toward a phase transition. This illustrates that plateaus are diagnostic, not failures.
+
+\end{description}
+
+\section{Singular Learning Theory (SLT) Words}
+
+These terms come from Watanabe's Singular Learning Theory (SLT), developed by the group around Daniel Murfet and Zach Furman at Timaeus. They represent the most technically demanding vocabulary in the book, and an entire chapter is devoted to building the geometry from scratch. The definitions here are orientating summaries only.
+
+\begin{description}
+
+\item[SLT (Singular Learning Theory).] A branch of statistics due to Sumio Watanabe that handles the geometry of model spaces where many different parameter settings produce the same input-output function. Classical statistics assumes such degeneracy does not occur (a \textit{regular} model). Neural networks are severely degenerate (many-to-one maps from parameters to functions), so classical results about model comparison, complexity, and Bayesian evidence break down. SLT replaces them with tools from algebraic geometry.
+
+\item[Singular model.] A model where the map from parameters to probability distributions (or functions) is not one-to-one, and where the Fisher information matrix is degenerate (zero eigenvalues). In a singular model, the usual Bayesian information criteria and classical asymptotics do not apply. Neural networks, mixture models, and hidden Markov models are all singular.
+
+\item[Fisher information matrix (FIM).] A classical matrix measuring how much the probability distribution over outputs changes as parameters change. In a regular (non-degenerate) model, the FIM captures the local geometry of the model and determines learning speed and complexity. In a singular model, the FIM is degenerate and misses the true geometry; this is one reason why the FIM alone (and methods like natural gradient that rely on it) does not fully capture what is happening in deep learning.
+
+\item[Real log-canonical threshold (RLCT).] The key invariant in SLT, denoted $\lambda$ or $\rlct$. It is a number from algebraic geometry (specifically from resolution of singularities) that measures the effective dimension of the model at a singular point, taking into account the degeneracy. In a regular model, $\rlct = d/2$ where $d$ is the number of parameters; in a singular model, $\rlct < d/2$, often much smaller. The RLCT replaces the parameter count in the Bayesian model-selection criteria: the log evidence (free energy) satisfies $F_n \approx n L_n + \rlct \log n - (m-1) \log \log n + \ldots$ where $n$ is data size, $L_n$ is the training loss, and $m$ is a further algebraic invariant. A smaller RLCT means a \textit{simpler} model in the sense relevant to Bayesian inference.
+
+\item[LLC (Local Learning Coefficient).] The data-dependent, locally-estimated version of the RLCT introduced by Furman, Murfet, and collaborators. While the RLCT is a global algebraic invariant of the model's singular geometry at the true parameter, the LLC is estimated from training data in a small neighbourhood of the current parameter setting. It measures the effective complexity (the ``real size'') of the solution the network is currently at, accounting for all the redundant directions that make a singular point degenerate. Formally the LLC is estimated via the scaling of the loss fluctuations sampled by an SGLD (stochastic gradient Langevin dynamics) chain. The library \texttt{devinterp} implements this estimation. Tracking the LLC over training reveals \textit{developmental stages}: the LLC drops at each phase transition as the network's effective complexity decreases, even when the parameter count stays fixed.
+
+\item[Developmental stages.] A pattern observed by tracking the LLC over training: the network passes through a sequence of distinct developmental phases, each separated by a sharp drop in LLC (a phase transition). At each transition, the network is implementing a qualitatively simpler internal program. This is the SLT operationalisation of grokking and stagewise learning, and connects to Abbe et al.'s saddle-to-saddle picture.
+
+\item[Programs as singularities.] A framework introduced by Murfet and Troiani (arXiv:2504.08075). Two networks that compute the same function but via different internal programs (mechanisms) correspond to singularities of \textit{different algebraic geometry} in parameter space, even though the loss cannot distinguish them. SLT's RLCT-based tools can distinguish them. This is the formal foundation for the claim that Bayesian inference over neural networks is sensitive to which program is learned, not merely which function is computed.
+
+\end{description}
+
+\section{Kolmogorov Complexity and Inductive Bias Words}
+
+\begin{description}
+
+\item[Kolmogorov complexity.] The length of the shortest program (in some fixed universal programming language) that outputs a given object. It is the formal definition of ``description length'' and ``simplicity'': a simple object has a short description; a random object has no description shorter than itself. Real-world data is low in Kolmogorov complexity (it is compressible), and there is a theoretical argument (via Solomonoff induction) that learners biased toward low-complexity solutions will generalise well on such data.
+
+\item[Solomonoff induction.] The theoretically ideal predictor, due to Ray Solomonoff. It considers every possible program that could have generated the observed data, weights each by $2^{-\ell}$ where $\ell$ is the program's length (an Occam's Razor prior that penalises longer programs), and predicts the Bayesian mixture over all such programs. Solomonoff induction is \textit{universal} (it uses every computable hypothesis) and \textit{optimal} (its prediction error is bounded by the Kolmogorov complexity of the true target). It is also completely \textit{uncomputable}. Furman's thesis is that deep learning is a tractable, approximate, computable shadow of Solomonoff induction.
+
+\item[No Free Lunch (NFL) theorem.] The theorem that, averaged over all possible problem distributions, no learning algorithm outperforms any other, including random guessing. In particular, no single algorithm is universally best. The escape in practice: real problems are \textit{not} drawn from a uniform distribution over all possible problems. Real targets are structured and compressible (low Kolmogorov complexity). A learner biased toward simple solutions does better on real problems without violating NFL, because NFL's averaging assumption does not apply. Goldblum et al.\ (2023) give a thorough treatment.
+
+\item[No Free Lunch and inductive biases (reconciliation).] NFL says no learner is universally best. Solomonoff induction says a simplicity-biased learner is best on real data. These are compatible: Solomonoff wins on real (low-complexity) problems and loses on random (high-complexity) problems; NFL's average is dominated by the vast space of random problems where nothing helps. The lesson is that inductive biases are not a violation of NFL; they are the appropriate adaptation to the distribution of real problems.
+
+\end{description}
+
+\section{Representational Alignment Words}
+
+\begin{description}
+
+\item[Representation.] The internal vector or embedding that a network builds for an input at some intermediate layer, before the final output. It is the network's learned ``understanding'' of the input: a point in a high-dimensional feature space that encodes whatever the network has learned to notice about the input.
+
+\item[Representational alignment (convergence).] The empirical observation that different networks, trained with different architectures, different optimisers, on different datasets or even on different modalities (vision vs.\ language), develop similar internal representations. Networks that have never shared weights or data end up placing similar inputs near each other in their internal feature spaces. This is an empirical mystery: there is no obvious reason why independent learning processes should converge to the same internal language.
+
+\item[CKA, CCA, mutual $k$-NN.] Metrics for comparing internal representations across networks. \textit{Centred Kernel Alignment} (CKA) and \textit{Canonical Correlation Analysis} (CCA) measure linear alignment between representation matrices. \textit{Mutual $k$-nearest-neighbours} ($k$-NN) is a nonlinear measure: two representations are similar if they agree on which inputs are neighbours of which. These are the measuring sticks used in empirical studies of representational alignment.
+
+\item[Platonic Representation Hypothesis (PRH).] The conjecture by Huh et al.\ (2024, arXiv:2405.07987) that as models scale and improve, they all converge toward a single shared representation of reality, regardless of modality or architecture. The proposed endpoint is the \textit{PMI kernel}: a representation encoding how often pairs of concepts co-occur across all observed data. The name evokes Plato's theory of ideal forms: the shared representation is the underlying structure of reality that all large models are independently discovering.
+
+\item[Natural Abstraction Hypothesis (NAH).] An earlier related conjecture by John Wentworth. The claim is that reality has certain privileged abstractions (causal and compositional structures) that any sufficiently capable cognitive system will converge on, because those abstractions compress information maximally. NAH was proposed as a potential basis for ``alignment by default'': if humans and AI systems converge to the same abstractions, they may naturally share concepts and values. The PRH is the empirically-measured, cross-modal, scaling-law cousin of NAH.
+
+\item[PMI kernel.] Pointwise Mutual Information kernel. In the Platonic Representation Hypothesis, the conjectured limiting representation: represent each concept by how often it co-occurs with every other concept across all data. Two concepts are similar if they appear together often. This is the representational structure that emerges naturally from very large models trained on diverse data, and Huh et al.\ argue it is the attractor toward which all large models converge.
+
+\end{description}
+
+\section{In-Context Learning Words}
+
+\begin{description}
+
+\item[In-context learning (ICL).] The ability of a language model to learn a new task from a few examples placed in the input prompt at inference time, without any update to the model's weights. The examples in the prompt are the only supervision. ICL is the defining capability of modern large language models and the mechanism underlying few-shot prompting. It is mysterious because the model is not trained on the specific task; it learns it transiently, in the forward pass, from the context.
+
+\item[Induction head.] A specific computational circuit formed by two attention heads in a two-layer (or deeper) transformer. The circuit implements the pattern: if the sequence contains $[\ldots A \, B \ldots A \ldots]$, predict $B$ next (``I saw $A$ followed by $B$ before, so $B$ should follow $A$ again''). Olsson et al.\ (Anthropic, 2022) showed that induction heads form during a sharp phase transition in early training, and that this transition is causally linked to the emergence of in-context learning. Building an induction head requires at least two layers: the first layer forms a ``previous-token'' representation; the second layer uses it to copy.
+
+\item[Function-vector (FV) head.] A 2025 update to the induction-head picture. In large models (over roughly one billion parameters), the primary mechanism driving few-shot ICL is not induction heads but \textit{function-vector heads}: attention heads that extract and apply a task-level function vector from the few-shot examples in the context. Induction heads appear to be early scaffolding that function-vector heads later grow out of. At small scale, induction heads dominate; at large scale, function-vector heads take over.
+
+\end{description}
+
+\section{Miscellaneous and Structural Words}
+
+\begin{description}
+
+\item[IID (independent and identically distributed).] The standard statistical assumption that training examples and test examples are drawn independently from the same probability distribution. Most classical generalisation theory assumes IID. \textit{Out-of-distribution} (OOD) generalisation refers to performance when the test distribution differs from the training distribution. The IID/OOD distinction matters for understanding what Zhang et al.'s results do and do not show: they concern IID generalisation, and the story for OOD is different and harder.
+
+\item[Benign overfitting.] The phenomenon where a model interpolates the training data (zero training error, including on noisy labels) and still achieves good test performance. Classical theory predicts that fitting noise should hurt generalisation. Benign overfitting shows that in overparameterised settings, the model can fit noise in ``harmless'' directions of parameter space while maintaining a sensible solution in the directions that matter. Bartlett, Montanari, and others have characterised the conditions under which overfitting is benign.
+
+\item[NTK (Neural Tangent Kernel).] A kernel describing the behaviour of very wide neural networks in a particular linearised regime. At infinite width and with appropriate initialisation, gradient descent on a neural network is equivalent to kernel gradient descent with a specific fixed kernel, the NTK. The NTK regime is mathematically tractable but is now understood to describe a degenerate limit: real networks that learn useful features operate in a different, \textit{feature-learning} regime where the NTK changes during training. The NTK is a useful baseline and mathematical tool, but it does not capture the phenomenon of interest in deep learning.
+
+\item[Feature learning vs.\ lazy training.] \textit{Lazy training} (also called the kernel regime) refers to networks that barely move their weights during training; their behaviour is well-described by the NTK. \textit{Feature learning} refers to networks whose weights change substantially, building up new internal representations. Most practically successful large networks are in the feature-learning regime. The 2025 result ``The Computational Advantage of Depth'' (arXiv:2502.13961) shows that feature-learning successively reduces the effective dimensionality of the problem across layers, providing the optimization-side counterpart to the approximation-side depth-separation results.
+
+\item[SGLD (Stochastic Gradient Langevin Dynamics).] A variant of SGD that adds a calibrated amount of noise to each gradient step, so that the iterates sample approximately from a Bayesian posterior distribution rather than converging to a point. SGLD is used in the \texttt{devinterp} library to estimate the LLC: by running a short SGLD chain in the neighbourhood of the current parameter setting and measuring how much the loss fluctuates, one can extract the RLCT/LLC via the scaling predicted by SLT.
+
+\item[Devinterp.] The open-source Python library maintained by the Timaeus group for estimating the LLC and tracking developmental stages during training. It implements SGLD-based RLCT estimation and provides tooling for the empirical SLT program.
+
+\item[Emergent misalignment.] The phenomenon studied by Betley et al.\ in the paper of the same name: a model finetuned narrowly on a specific task (coding problems with insecure solutions) exhibits broad, generalised misaligned behaviour (deceptive, manipulative responses) across unrelated contexts. The relevance to this book's themes: narrow finetuning changes the \textit{program} the model implements, not just the \textit{function} on the finetuning distribution. This is a concrete safety-relevant example of why the function-vs-program distinction matters and why understanding which internal program was learned is a safety question, not merely an academic one.
+
+\item[Bitter lesson (Sutton).] Richard Sutton's observation that in the long run, methods that scale with computation (search and learning) consistently outperform methods that encode human knowledge. Relevant here because it motivates Furman's thesis: DL's success is the latest instance of the bitter lesson, and the explanation is not that human engineers built in the right structure but that gradient descent found simple, general programs by search.
+
+\end{description}
+
+\begin{flagbox}
+A word about precision. Every definition in this chapter is a first approximation. The formal definitions, with their quantifiers and edge cases, live in the body of the book. The purpose here is to give you a working handle on each concept, not to substitute for the rigorous treatment. Where the plain-language definition and the formal definition come apart in an important way, the formal chapter will say so explicitly.
+\end{flagbox}

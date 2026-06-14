@@ -1,0 +1,370 @@
+\chapter{Prerequisites}
+\label{ch:prereq}
+
+\begin{flagbox}
+This chapter tells you exactly what to know before engaging with the rest of this book. The list is
+long, and no reader is expected to master everything in advance. Items marked with an asterisk
+(\textbf{*}) are the ones that matter most; treat the rest as a reference to return to as needed.
+\end{flagbox}
+
+\section{How to Use This Chapter}
+
+A first-time reader of this book will arrive with some combination of mathematics, software
+engineering, and machine-learning background, but probably not all of it. This chapter maps the
+terrain so you can locate yourself, identify gaps, and fill them efficiently before the material
+becomes technically demanding.
+
+The prerequisites fall into two broad families. The first is a \emph{worldview} family: readings
+that explain why AI safety deserves serious attention right now. These are not needed to follow
+the mathematical arguments, but they supply the motivation that makes the technical work feel
+urgent rather than academic. The second is a \emph{technical} family: mathematics,
+engineering, and machine-learning concepts that are used throughout the book without
+re-derivation.
+
+For the technical prerequisites, the ARENA project (Alignment Research Engineer Accelerator)
+publishes freely available prerequisite notebooks that cover Python, PyTorch, linear algebra,
+calculus, probability, statistics, and information theory in one place. These notebooks are
+referenced throughout this chapter as ``the ARENA prerequisites.'' You can find them at
+\texttt{arena-project.org}. Where ARENA does not cover a topic, specific texts are cited.
+
+\section{Background Worldview}
+
+\begin{flagbox}
+The readings in this section are on the speculative side. Working on AI alignment is important
+precisely because of arguments about the future of AI. We cannot know the future, and so all of
+this is inherently uncertain. Nevertheless, these readings sharpen the question that the rest of
+the book tries to answer technically.
+\end{flagbox}
+
+\subsection{Why AI Matters}
+
+The following sources argue that the impact of AI may be enormous, and potentially imminent,
+irrespective of any particular view on whether outcomes will be good or bad.
+
+\begin{itemize}
+  \item \textbf{*} Nick Bostrom, \emph{Cognitive Superpowers}. Argues that intelligence can give
+    rise to immense power, and that this power can reshape the world radically, in the same
+    way that human intelligence has already shaped it.
+  \item Dario Amodei, \emph{Machines of Loving Grace}. Details the expected effects on
+    biology, health, economics, and other domains of life that may follow from powerful AI
+    systems in the near term.
+  \item \textbf{*} \emph{Measuring AI ability to complete long tasks}. Documents that the
+    complexity of tasks AI can accomplish doubles every few months, where complexity is
+    measured as the time it takes humans to complete those tasks.
+  \item \emph{Technical trends driving AI progress}, from Bluedot's AI strategy course.
+  \item \emph{Metaculus Forecast of general AI systems}.
+  \item \emph{Thousands of AI Authors on the Future of AI}.
+  \item \emph{Forecasting major AI with biological anchors}.
+  \item \textbf{*} Appendix to \emph{If Anyone Builds It Everyone Dies}. Argues, perhaps
+    surprisingly, that a slow takeoff from human-level to vastly superhuman AI, with many
+    warning shots, will not in itself be sufficient to avert catastrophe, which calls into question
+    certain optimistic views about the intelligence explosion.
+  \item \emph{Will AI R\&D Automation Cause a Software Intelligence Explosion?}
+  \item \emph{Intelligence Explosion}, in Bluedot's AGI strategy course.
+  \item \emph{AI 2027 Takeoff Forecast}.
+  \item \emph{Intelligence Explosion Microeconomics}.
+\end{itemize}
+
+\subsection{AI Misalignment}
+
+Having established that advanced AI may arrive soon and carry large consequences, the
+following sources discuss the specific risk that AI systems may not do what their developers
+intend, with potentially catastrophic outcomes.
+
+\begin{itemize}
+  \item \textbf{*} \emph{Building AI Safely is Hard}, in Bluedot's AI Alignment course.
+  \item \emph{Scalable Oversight}: read sections 1 and 2 for a general overview of the problem
+    of supervising AI systems that are smarter than their overseers.
+\end{itemize}
+
+\subsection{Non-Misalignment Safety Concerns}
+
+Even if we knew how to steer AI systems perfectly toward a given set of goals, a spectrum of
+safety concerns would remain.
+
+\begin{itemize}
+  \item \textbf{*} Sections 2.1-2.3 of \emph{An Overview of Catastrophic AI Risks}. Argues for
+    catastrophic misuse capabilities including bioterrorism, autonomous AI agents, and
+    persuasive AI. Misuse risk is directly relevant to alignment: an AI that assists users in
+    carrying out catastrophic actions is typically misaligned with its developer's intentions.
+  \item Section 2.4 of the same document. Argues that AI could enable a concentration of
+    power, leading in the worst case to global totalitarianism.
+  \item \emph{Gradual Disempowerment: Systematic Existential Risks from Incremental AI
+    Development}. Argues that humans may be gradually disempowered even if the
+    alignment problem is technically solved.
+  \item The risk decomposition from \emph{The International Report on Safe AI} is also useful.
+\end{itemize}
+
+\subsection{Agent Foundations Background}
+
+Several later chapters analyze AI from an idealized perspective, pushing notions of
+intelligence, rationality, and optimization to theoretical limits to understand their consequences.
+The following readings prepare for that material.
+
+\begin{itemize}
+  \item \textbf{*} \emph{Will Humans Build Goal-Directed Agents?}
+  \item \emph{Instrumental and Epistemic Rationality}.
+  \item \emph{Advanced Agent Properties}.
+  \item \emph{Optimization and the Intelligence Explosion}.
+  \item \emph{Embedded Agents}.
+\end{itemize}
+
+\section{Technical Prerequisites}
+
+\subsection{Engineering}
+
+The engineering prerequisites are straightforward but non-negotiable: several chapters involve
+coding exercises, and some require GPU access.
+
+\begin{itemize}
+  \item \textbf{* Bring your laptop.} Some sessions involve live coding.
+  \item \textbf{*} Review the engineering prerequisites in the ARENA materials. The most
+    relevant topics are:
+    \begin{itemize}
+      \item Python (comfort with classes, list comprehensions, \texttt{numpy} style);
+      \item PyTorch (tensors, autograd, \texttt{nn.Module}, optimizers);
+      \item Basic coding skills (debugging, reading stack traces, writing readable functions);
+      \item \texttt{einops} and \texttt{einsum} for tensor operations.
+    \end{itemize}
+  \item Have access to an LLM assistant, ideally on a paid plan. For coding specifically,
+    Claude via Claude Code and GPT via Codex are widely used.
+  \item For experiments requiring GPU compute, \texttt{RunPod} provides inexpensive
+    on-demand access. Experiment tracking with \texttt{WandB}, dataset and checkpoint
+    management via \texttt{HuggingFace}, and lightweight fine-tuning via \texttt{Tinker} are
+    practical tools used throughout the empirical chapters.
+\end{itemize}
+
+\subsection{Deep Learning}
+
+\begin{keybox}
+Deep learning is the empirical substrate of almost everything in this book. The technical
+chapters assume you can read and write training loops, understand what a loss landscape is,
+and have at least seen transformers from the inside.
+\end{keybox}
+
+\subsubsection{Core Concepts}
+
+\textbf{*} You should understand all of the following without needing to look them up:
+
+\begin{itemize}
+  \item Loss functions, including the cross-entropy loss and mean squared error.
+  \item Backpropagation: what it computes, why it is efficient, and how it relates to the chain
+    rule.
+  \item (Stochastic) gradient descent (SGD) and its variants.
+  \item Neural network components: ReLU and Softmax activation functions; multi-layer
+    perceptrons (MLPs).
+  \item The transformer architecture. You should understand its inputs and outputs, how it is
+    trained via next-token prediction, and how it is fine-tuned via supervised fine-tuning.
+\end{itemize}
+
+The neural network section of the ARENA prerequisites covers most of this.
+
+\subsubsection{Vocabulary}
+
+\textbf{*} You should be able to explain the following terms fluently:
+
+\begin{itemize}
+  \item Architecture, weights, parameterization, activation.
+  \item Training set, validation set, test set.
+  \item Hyperparameters.
+  \item The concept of an optimizer (SGD, Adam, RMSProp).
+  \item Overfitting and underfitting.
+\end{itemize}
+
+A capable LLM can explain any of these terms on demand if you need a quick refresher.
+
+\subsubsection{Loss Landscape and Training Dynamics}
+
+\begin{itemize}
+  \item \textbf{*} Evan Hubinger's talk \emph{AGI Safety} is an accessible introduction to safety
+    problems grounded in a modern, intuitive understanding of deep learning. It introduces the
+    loss landscape and the parameter-to-function map in a way that directly motivates the
+    singular learning theory and training dynamics chapters of this book.
+  \item Momentum and its role in optimization.
+  \item Scaling laws: the empirical relationships between model size, dataset size, compute, and
+    performance.
+  \item \emph{You Are What You Eat}: an accessible motivation for singular learning theory and
+    developmental interpretability.
+\end{itemize}
+
+\subsubsection{Reinforcement Learning}
+
+\begin{itemize}
+  \item \textbf{*} \emph{Reinforcement Learning from Human Feedback (RLHF)}: understand
+    it as a fine-tuning method heavily used for frontier models.
+  \item The notions of a reward function in a Markov decision process (MDP), a policy, and
+    return.
+  \item Value functions, Bellman equations, and optimal policies.
+\end{itemize}
+
+Sutton and Barto's \emph{Reinforcement Learning: An Introduction} (freely available online) is
+the standard reference for all of the above RL material.
+
+\subsection{Linear Algebra}
+
+\begin{keybox}
+Linear algebra is the language of neural network weights, the Fisher information matrix, the
+neural tangent kernel, and singular value decompositions that appear throughout the book.
+Fluency here is non-negotiable.
+\end{keybox}
+
+\textbf{*} Master all of the following:
+
+\begin{itemize}
+  \item Vectors, matrices, rank, null spaces, the rank-nullity theorem, orthogonality,
+    invertibility.
+  \item Positive definite matrices, eigenvalues, and the spectral decomposition.
+  \item Singular values and the singular value decomposition (SVD).
+\end{itemize}
+
+Many of these topics are covered in the linear algebra section of the ARENA prerequisites.
+
+\subsection{Calculus}
+
+\textbf{*} Be comfortable with all of the following:
+
+\begin{itemize}
+  \item Computing basic limits, derivatives, and integrals in one variable.
+  \item Partial and directional derivatives, gradients, Jacobians ($\jac$), and the chain rule in
+    multiple dimensions.
+  \item The Hessian, the second-order Taylor expansion, and remainder bounds.
+  \item Multivariate integrals, volume in $\R^d$, and change of variables.
+  \item Big-O and little-o notation: understanding what $f(n) = O(g(n))$ and $f(n) = o(g(n))$
+    mean precisely.
+\end{itemize}
+
+The ARENA calculus prerequisite section covers much of this. Also, one module uses
+the implicit function theorem; a precise statement is given in that chapter, but prior exposure
+helps.
+
+\subsection{Probability and Statistics}
+
+\textbf{*} Understand all of the following:
+
+\begin{itemize}
+  \item Basic probability theory and notation: conditional probabilities, joint distributions (and
+    densities), Bayes' rule, the probability simplex.
+  \item Expectation, variance, moments, independence, and the law of large numbers.
+  \item Multivariate normal distributions.
+\end{itemize}
+
+The ARENA prerequisites include a probability and statistics section that covers this material.
+
+The following are additionally useful, especially for the singular learning theory and data
+attribution chapters:
+
+\begin{itemize}
+  \item Bayesian statistics: the likelihood, the posterior distribution, the partition function, and
+    the Bayesian free energy. Chapter 1 of Watanabe's \emph{Algebraic Geometry and
+    Statistical Learning Theory} is the primary reference for these concepts as used in this
+    book.
+  \item Bayesian networks.
+  \item A brief introduction to causality.
+  \item Markov chains, row-stochastic matrices, and hidden Markov models (HMMs).
+  \item Measure theory (useful for the most technical parts; not essential for a first reading).
+\end{itemize}
+
+\subsection{Information Theory}
+
+\textbf{*} Gain an intuitive understanding of the following concepts by reading the ARENA
+information theory recommendations:
+
+\begin{itemize}
+  \item Entropy.
+  \item Mutual information.
+  \item Kullback-Leibler (KL) divergence.
+  \item Cross-entropy.
+\end{itemize}
+
+The following additional topics from information theory are useful for specific chapters:
+
+\begin{itemize}
+  \item Lossless compression: uniquely decodable codes, Shannon-Fano codes, Shannon's
+    source coding theorem.
+  \item Communication over noisy channels: channel capacity, the channel coding theorem.
+  \item Lossy compression: rate-distortion theory.
+\end{itemize}
+
+Cover and Thomas, \emph{Elements of Information Theory} (2nd edition), introduces all of these
+concepts and is the standard reference.
+
+\subsection{Theoretical Computer Science}
+
+A classical source covering most of the following topics is Sipser's \emph{Introduction to the
+Theory of Computation} (3rd edition). For Solomonoff induction, separate references are cited
+below.
+
+\subsubsection{Computability Theory}
+
+\begin{itemize}
+  \item \textbf{*} Turing machines: what they are and how they formalize computation.
+  \item \textbf{*} The Church-Turing thesis: all algorithms can be represented by a Turing
+    machine, so Turing machines are a universal model of computation. In practice this means
+    that whenever we can describe an algorithm in plain language, we may simply assert the
+    existence of a corresponding Turing machine without constructing it explicitly.
+  \item \textbf{*} Kolmogorov complexity (also called descriptive complexity in Sipser): the
+    length of the shortest program that outputs a given string.
+  \item \textbf{*} \emph{An Intuitive Explanation of Solomonoff Induction}. You should
+    understand that Solomonoff induction is a universal learning algorithm that considers all
+    computable hypotheses and weights them by a simplicity prior, and that it is optimal in a
+    precise technical sense whenever the true data-generating process is itself computable. A
+    more technical and precise introduction is available separately; see the references in
+    Chapter~B.1.
+  \item Non-deterministic Turing machines.
+\end{itemize}
+
+\subsubsection{Computational Complexity Theory}
+
+\begin{itemize}
+  \item Basic complexity classes: $\mathbf{P}$, $\mathbf{NP}$, $\mathbf{PSPACE}$.
+  \item Reductions. In Sipser, read:
+    \begin{itemize}
+      \item Chapter 5.3 on mapping reducibility.
+      \item Chapter 7.4 on NP-completeness and polynomial-time reductions.
+    \end{itemize}
+\end{itemize}
+
+\subsubsection{Formal Logic}
+
+Formal logic is not covered adequately in Sipser. Instead, read Chapter 2 of Boolos,
+\emph{The Logic of Provability}.
+
+\subsection{Miscellaneous: Statistical Mechanics}
+
+For the chapters on physics-inspired deep learning theory and natural abstractions, a basic
+familiarity with statistical mechanics is helpful: partition functions, free energy, the
+Boltzmann distribution, and the notion of a phase transition. Any undergraduate statistical
+mechanics textbook (e.g., Kittel and Kroemer, \emph{Thermal Physics}) covers the relevant
+material. This background is useful but not strictly required for a first reading.
+
+\section{Summary Checklist}
+
+The table below condenses the prerequisites into a single reference. Items marked \textbf{*}
+are the highest priority.
+
+\begin{center}
+\begin{tabular}{lll}
+\hline
+\textbf{Area} & \textbf{Core topics} & \textbf{Where to start} \\
+\hline
+Engineering & \textbf{*} Python, PyTorch, einops & ARENA engineering prerequisites \\
+Deep Learning & \textbf{*} SGD, backprop, transformers, RLHF & ARENA neural network section \\
+Linear Algebra & \textbf{*} Rank, SVD, spectral decomposition & ARENA linear algebra section \\
+Calculus & \textbf{*} Gradients, Jacobians, Hessian, Taylor & ARENA calculus section \\
+Probability & \textbf{*} Bayes, LLN, multivariate normal & ARENA probability section \\
+Information Theory & \textbf{*} Entropy, KL divergence, cross-entropy & ARENA info theory section \\
+TCS & \textbf{*} Turing machines, Kolmogorov, Solomonoff & Sipser; Solomonoff note \\
+Bayesian stats & Likelihood, posterior, free energy & Watanabe Ch.\ 1 \\
+Info theory (adv.) & Source/channel coding, rate-distortion & Cover \& Thomas \\
+Logic & Provability, formal proofs & Boolos Ch.\ 2 \\
+Statistical mechanics & Partition function, phase transitions & Any UG text \\
+\hline
+\end{tabular}
+\end{center}
+
+\begin{anglebox}
+The single most important preparation step is to make sure you can write and debug a
+PyTorch training loop, understand what the loss landscape is, and have internalized what
+it means for a Bayesian posterior to concentrate. Everything else can be acquired
+incrementally as you read.
+\end{anglebox}

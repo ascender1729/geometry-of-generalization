@@ -1,0 +1,320 @@
+\chapter{Generalization: Why the Valley Floor Matters More Than the Lowest Point}
+
+\section{The Puzzle That Stopped the Room}
+
+Here is the fact that derailed a generation of theorists, and that stopped our discussion group cold the first time someone stated it plainly.
+
+A neural network with tens of millions of parameters is trained on fifty thousand images. Classical statistics says this is a catastrophe waiting to happen: a model with far more degrees of freedom than data points should fit the training set perfectly, and then fail completely on anything new. The textbook calls this overfitting. The textbook draws a U-shaped curve to make the point. Every student learns it.
+
+And yet: the network generalizes. It recognizes cats it has never seen. It translates sentences no one wrote before. It answers questions drawn from the full distribution of human language. The billion-parameter language models of the 2020s overfit by every classical measure, and they do not overfit in practice.
+
+The naive response is to reach for more theory. Maybe the network is not really that expressive. Maybe regularization is quietly constraining it. Maybe we just need better capacity bounds.
+
+Zhang, Bengio, Hardt, Recht, and Vinyals decided to test those responses directly (Zhang et al., ``Understanding Deep Learning Requires Rethinking Generalization,'' arXiv:1611.03530, ICLR 2017). What they found did not merely complicate the classical picture. It demolished the theoretical framework that had been used to explain generalization for three decades.
+
+This chapter tells that story. We will see what Zhang et al.\ actually did, why it is fatal to the standard theory, how the community has begun to rebuild, and what it means for the central image running through this book: that generalization lives not in the lowest point of the loss landscape, but in the \emph{shape of the valley floor}.
+
+\textit{[Figure: A schematic loss landscape. On the left, a sharp narrow valley: the optimizer finds the lowest point, but any small perturbation of the data causes it to exit the valley, poor generalization. On the right, a wide flat valley: many parameter settings achieve similarly low loss, the floor is degenerate, and the network generalizes because the learned solution is not fragile. The caption should read: ``The Holder cares not where you are on the floor, but how wide and flat the floor is.'']}
+
+\section{The Classical Story and Why You Should Believe It (Before We Break It)}
+
+\subsection{Bias, Variance, and the U-Shaped Curve}
+
+Classical statistical learning theory tells a clean story. You are choosing a \emph{hypothesis class} $\mathcal{H}$, the set of all functions your model can represent. Choose $\mathcal{H}$ too small (too few parameters, too little flexibility) and you get \emph{bias}: the true target function is not in $\mathcal{H}$, so even with infinite data you will be wrong. Choose $\mathcal{H}$ too large and you get \emph{variance}: the model has enough freedom to fit the noise in your finite training set, and it will. The test error is the sum of these two terms plus irreducible noise, and as you increase model complexity it traces a U-shape: high on the left from bias, high on the right from variance, with a sweet spot in the middle.
+
+This is the advice every practitioner learned: do not use a model more complex than your data can support. Regularize. Use cross-validation to find the optimal complexity. The theoretical machinery behind this advice is formidable. \emph{VC dimension} measures how many points a hypothesis class can classify in all possible ways; a class with VC dimension $d$ cannot shatter more than $d$ points, and its generalization gap shrinks as $\sqrt{d/n}$ with sample size $n$. \emph{Rademacher complexity} refines this: it measures, on a given sample, how well the class can fit \emph{randomly assigned labels}, pure noise. If a class cannot fit random labels, it cannot have overfit, and its generalization is guaranteed.
+
+The central theorem of classical learning theory is the uniform convergence bound:
+\[
+\text{test error}(\hat{h}) \;\le\; \text{train error}(\hat{h}) \;+\; \frac{C \cdot \sqrt{\mathrm{Rademacher}(\mathcal{H}, S)}}{\sqrt{n}},
+\]
+where the right-hand side depends only on $\mathcal{H}$ and the sample size $n$, not on which particular $\hat{h} \in \mathcal{H}$ the algorithm chose. The bound holds uniformly over every $h$ in the class simultaneously, hence ``uniform convergence.''
+
+This story is beautiful, coherent, and, for deep neural networks, essentially useless.
+
+\subsection{Double Descent: The First Anomaly}
+
+Before Zhang et al., empirical practitioners had already noticed something strange. Contrary to the U-curve, making a model \emph{larger} than necessary did not always hurt. In fact, past a certain critical size, test error would begin to \emph{fall again}. The curve was not a U but a double-descent: down, then up, then down again.
+
+\textit{[Figure: A double-descent curve. The horizontal axis is model complexity (e.g., number of parameters or network width). The vertical axis is test error. There is a classical U-shaped region on the left for underparameterized models, a peak near the interpolation threshold (where the model just barely fits the training data), and then a second descent as the model becomes heavily overparameterized. Label the interpolation threshold explicitly.]}
+
+The peak in the middle occurs at the \emph{interpolation threshold}: the point where the model has just enough capacity to fit the training data exactly. A slightly smaller model cannot interpolate and underfits. A slightly larger model can interpolate but is forced to do so in a constrained way, it is near the edge of its capacity and the solution it finds is brittle. A much larger model has so much freedom that it can interpolate the training data while still finding a \emph{smooth, well-behaved solution}; the extra capacity is used not to fit noise but to find a simpler function among the many that are consistent with the data.
+
+Double descent (Belkin et al., 2019; Nakkiran et al., 2020, arXiv:1912.02292) was a phenomenological observation. It told you \emph{what} the error curve looked like. It did not tell you \emph{why} the second descent happened, or what property of the solution in the overparameterized regime distinguished it from the memorizing solution near the interpolation threshold. Naming the curve is not explaining the mechanism.
+
+Zhang et al.\ went deeper. They asked: can the classical theoretical framework, VC dimension, Rademacher complexity, uniform convergence, explain even the first descent?
+
+The answer is no.
+
+\section{The Experiment That Changed Everything}
+
+\subsection{The Randomization Test}
+
+The key methodological insight of Zhang et al.\ (arXiv:1611.03530) is elegant and brutal. Instead of modifying the architecture or the optimizer, they modified the \emph{data}, and they did it systematically, stripping away structure one layer at a time.
+
+They took a standard image-classification pipeline: CIFAR-10 (fifty thousand training images, ten classes), along with an Inception variant and an AlexNet variant. No changes to the architecture. No changes to the optimizer. No changes to the hyperparameters. Then they ran a \emph{label-corruption ladder}:
+
+\begin{enumerate}
+\item True labels (the real CIFAR-10 labels).
+\item Partial label corruption: some fraction of labels replaced with uniformly random class assignments.
+\item Fully random labels: every label replaced independently and uniformly at random. (Appendix~ef{ch:code}, Section~ef{sec:code-zhang}, reproduces this experiment in fifteen lines of NumPy.)
+\end{enumerate}
+
+And an \emph{input-corruption ladder}:
+
+\begin{enumerate}
+\item True images.
+\item Shuffled pixels: the same random permutation of pixel positions applied to every image.
+\item Random pixels: a different random permutation of pixel positions for every image.
+\item Gaussian noise: each image replaced by a sample from a Gaussian matched to the dataset's mean and variance.
+\end{enumerate}
+
+\subsection{The Headline Result}
+
+On CIFAR-10, these standard networks reached \textbf{100\% training accuracy, zero training error, on completely random labels, and even on pure Gaussian-noise inputs}. The network memorized fifty thousand arbitrary random assignments with no structure whatsoever.
+
+This is not surprising from a pure parameter-counting perspective: the network has enough parameters. But two things make it devastating for theory.
+
+First, the speed. Training on random labels was harder, but only modestly: convergence to zero training loss took a factor of approximately 1.5 to 3.5 times longer than on true labels (LawrenceC, ``The Paper That Killed Deep Learning Theory,'' LessWrong/Alignment Forum, 2024). As label noise increases, the time to interpolate rises smoothly, but the network always gets there. On ImageNet, 1.2 million images, too large to fully memorize, InceptionV3 on random labels still reached 95.2\% top-1 \emph{training} accuracy, not 100\%, but the direction is clear.
+
+Second, and crucially: on random labels, \textbf{test error rises to chance}. On CIFAR-10 that means approximately 10\% test accuracy, or 90\% test error. The \emph{exact same network}, with the \emph{exact same optimizer}, generalizes beautifully on true labels and memorizes pure noise on random labels. That single sentence is the entire bomb.
+
+\begin{keybox}
+\textbf{The core observation of Zhang et al.\ (arXiv:1611.03530):} The same neural network architecture, trained with the same stochastic gradient descent optimizer, achieves near-perfect generalization on true labels and near-perfect memorization (with chance-level test accuracy) on random labels. The network, the optimizer, and the hyperparameters are held fixed. Only the structure of the data changes.
+\end{keybox}
+
+\subsection{Theorem 1: Finite-Sample Expressivity}
+
+The randomization experiments could, in principle, be an artifact of the specific architectures chosen. Zhang et al.\ close this loophole with a theoretical result.
+
+\begin{keybox}
+\textbf{Theorem 1 (Zhang et al., arXiv:1611.03530).} There exists a two-layer ReLU network with $2n + d$ parameters that can represent \emph{any} labeling of a sample of $n$ points in $\mathbb{R}^d$.
+\end{keybox}
+
+For CIFAR-10, $n \approx 50{,}000$ and $d \approx 3{,}072$, giving a network of roughly 103,072 parameters, tiny by modern standards. This is not a property of Inception or AlexNet specifically. It is a generic property of overparameterized two-layer ReLU networks: they can fit any labels. The memorization capacity is not an accident of architecture design; it is a mathematical fact about the function class.
+
+\subsection{Explicit Regularization: Neither Necessary nor Sufficient}
+
+The obvious rescue attempt is regularization. Dropout, weight decay, and data augmentation are standard tools precisely because they are supposed to prevent overfitting. Perhaps they are doing the real work, and removing them would reveal the underlying memorization.
+
+Zhang et al.\ tested this directly. Turning off all explicit regularization, no weight decay, no dropout, no data augmentation, the Inception network on CIFAR-10 still generalized well, staying in the high-eighties percent test accuracy. On ImageNet, removing weight decay from Inception left performance strong. Regularization improved accuracy by a few percentage points, as a tuning knob would. But it was not the explanation. The network generalized even without it.
+
+Conversely, with all regularization on, the network still memorized random labels perfectly. Regularization is not sufficient to prevent memorization on unstructured data, and it is not necessary to achieve generalization on structured data.
+
+\section{Why This Kills the Classical Theory}
+
+\subsection{The Logical Structure of the Killing Argument}
+
+Here is the argument in one breath, because being able to state it precisely is the difference between understanding the result and merely knowing that it was important.
+
+Classical generalization bounds take the form:
+\[
+\text{test error}(\hat{h}) \;\le\; \text{train error}(\hat{h}) \;+\; f\!\left(\text{complexity}(\mathcal{H}),\; n\right),
+\]
+where $f$ is some function that shrinks as $n$ grows. The complexity term, whether it is VC dimension or Rademacher complexity, is a property of the hypothesis class $\mathcal{H}$ alone (or of $\mathcal{H}$ and the sample size, but not of which specific hypothesis the algorithm selected, and not of the structure of the labels).
+
+Now apply this to Zhang's setting. The \emph{Rademacher complexity} of $\mathcal{H}$ is, by definition, the expected ability of the class to fit randomly assigned labels. Zhang et al.\ demonstrated directly that standard neural network classes fit random labels on CIFAR-10 with 100\% training accuracy. Therefore the Rademacher complexity of these classes is maximal. Therefore any Rademacher-based generalization bound is \emph{vacuous}: it gives a bound of 100\% test error (or more), which certifies nothing.
+
+But the \emph{same} class $\mathcal{H}$, with the \emph{same} maximal Rademacher complexity, achieves excellent generalization on true labels. A single capacity number must simultaneously be huge (because the class fits random labels) and small (because the class generalizes on real labels). It cannot be both. Therefore no measure that depends only on the class $\mathcal{H}$ can distinguish generalization from memorization.
+
+\begin{keybox}
+\textbf{The killing argument:} Because the same hypothesis class $\mathcal{H}$ both generalizes (on true labels) and memorizes (on random labels), any measure of generalization that depends only on properties of $\mathcal{H}$, including VC dimension and Rademacher complexity, is necessarily vacuous in this setting. The explanation for generalization must be \emph{data-dependent} and \emph{algorithm-dependent}: it must describe which specific solution $\hat{h} \in \mathcal{H}$ the algorithm selects on \emph{this} data, not how large the class is.
+\end{keybox}
+
+LawrenceC's formulation (2024) is precise: ``the hypothesis class of neural networks that are learnable with standard techniques cannot be simple in any useful sense, at least for complexity measures that depend only on properties of the hypothesis class and (data-independent) properties of the learning algorithm.'' On uniform stability specifically, the approach of Hardt, Recht, and Singer (2016), it ``is necessarily vacuous in this setting, since it's a property that only depends on the algorithm and hypothesis class (it's data-independent!), but the algorithm and hypothesis class stays the same.''
+
+\subsection{Norm-Based Bounds Also Fall}
+
+The first objection theorists raised was: what about \emph{norm-based} bounds? Before Zhang et al., a promising direction (Neyshabur, Tomioka, and Srebro, 2015) argued that the true complexity measure is not the VC dimension but the \emph{Frobenius or spectral norm} of the learned weight matrices. A network with small norm is simple, even if the class as a whole is enormous.
+
+Zhang et al.\ undercut this too. Networks that memorize random labels reach weight norms comparable to those of networks trained on true labels. A norm-based bound must therefore be vacuous in precisely the same sense: the bound cannot simultaneously certify small complexity for the true-label network and large complexity for the random-label network, because the norms are similar. This was not an obvious prediction before the experiments; it is a genuinely new obstacle that norm-based approaches must overcome, and no norm-based bound had done so cleanly as of the paper's writing.
+
+\subsection{Uniform Convergence Cannot Be the Whole Story}
+
+Nagarajan and Kolter (``Uniform Convergence May Be Unable to Explain Generalization in Deep Learning,'' NeurIPS 2019) sharpened the knife. They proved, under reasonable conditions, that \emph{any} bound based on uniform convergence, not just Rademacher or VC, but any technique that controls the worst-case generalization gap over the entire class simultaneously, cannot give non-vacuous guarantees for the overparameterized networks that actually generalize in practice.
+
+The reason is structural. Uniform convergence asks: for every $h \in \mathcal{H}$, does the empirical error approximate the true error? In a class large enough to fit random labels, there will always be members of the class that fit any particular dataset while failing badly on a resampled dataset. The worst case is too bad, and uniform convergence has to cover the worst case. To explain why the \emph{specific} $\hat{h}$ that SGD selects generalizes, you need a technique that reasons about $\hat{h}$ itself, not about $\mathcal{H}$.
+
+\section{What Replaced the Classical Theory}
+
+\subsection{Implicit Regularization: The Algorithm Selects}
+
+The Zhang et al.\ experiments pointed toward a resolution even while they demolished the existing theory. In the final section of their paper, they observed that SGD on underdetermined linear least-squares converges to the \emph{minimum-$\ell_2$-norm} solution. On MNIST and CIFAR-10, the minimum-norm kernel solution already achieves good test error. The hint is clear: it is the \emph{algorithm}, not the model class, that is doing the selecting.
+
+This is \emph{implicit regularization}. SGD, by the way it takes small steps in the direction of steepest descent on random mini-batches, is biased toward certain solutions over others. On structured data, the solutions it prefers happen to be the ones that generalize. On random labels, the preferred solutions still fit the training data, the bias is not strong enough to prevent memorization when no structure exists, but the solution that is found has qualitatively different properties from the one found on true labels.
+
+Understanding implicit regularization means understanding which solution SGD finds. That is a property of the algorithm applied to a specific dataset, not of the class $\mathcal{H}$ in isolation.
+
+\subsection{Wilson: Soft Inductive Biases and the Not-So-Mysterious View}
+
+Andrew Gordon Wilson (``Deep Learning is Not So Mysterious or Different,'' arXiv:2503.02113) offers the positive account that complements Zhang's demolition. Wilson's argument is that deep learning's generalization is not mysterious once you adopt the right conceptual frame: \emph{soft inductive biases} combined with compression-based bounds.
+
+A \emph{hard} inductive bias restricts $\mathcal{H}$ to a small class. Classical theory likes hard biases because small classes have low Rademacher complexity. But hard biases also fail catastrophically when the true target falls outside the class.
+
+A \emph{soft} inductive bias maintains a large, flexible $\mathcal{H}$ while assigning higher probability (or, equivalently, lower implicit description-length cost) to some members of $\mathcal{H}$ than others. SGD acts as a soft-bias machine: it navigates a huge space but, by the geometry of gradient descent and the structure of the loss landscape, it gravitates toward solutions that are \emph{compressible}, solutions that can be described with fewer effective bits.
+
+This is precisely what the discussion group in our session converged on independently. One participant put it well: ``Would the better question be not how big the whole parameter space is, but what effective complexity the learned solution has?'' Exactly. The Representer's question, can the class represent the target?, has an embarrassingly easy answer for large networks (yes, and more). The Holder's question, will the solution generalize?, is not answered by counting the Representer's total capacity. It is answered by describing the \emph{specific solution the Finder landed in} and asking whether that solution is compressible.
+
+\begin{keybox}
+\textbf{Wilson's reframe (arXiv:2503.02113):} Deep learning generalizes because (1) the hypothesis class has a soft inductive bias toward simple, compressible solutions; (2) SGD acts as a search procedure that exploits this bias; and (3) non-vacuous generalization bounds can be obtained not by bounding the whole class (uniform convergence) but by bounding the description length of the specific solution found (PAC-Bayes / compression bounds). These tools do not die to the Zhang attack because they reason about the selected $\hat{h}$, not about $\mathcal{H}$.
+\end{keybox}
+
+\subsection{PAC-Bayes and Compression Bounds}
+
+PAC-Bayes bounds (McAllester, 1999; Dziugaite and Roy, 2017) take the form:
+\[
+\mathbb{E}_{h \sim Q}\left[\text{test error}(h)\right] \;\le\; \mathbb{E}_{h \sim Q}\left[\text{train error}(h)\right] \;+\; \sqrt{\frac{\mathrm{KL}(Q \| P) + \ln(n/\delta)}{2n}},
+\]
+where $P$ is a prior distribution over $\mathcal{H}$ (fixed before seeing the data) and $Q$ is the posterior (the distribution of solutions actually found). The complexity term is $\mathrm{KL}(Q \| P)$: how much the algorithm's output distribution differs from the prior. This is a property of the \emph{posterior}, not of the class.
+
+On the Zhang random-labels experiment, the posterior $Q$ concentrates on a memorizing solution that is far from any reasonable prior, $\mathrm{KL}(Q \| P)$ is huge, and the bound is vacuous, correctly. On true labels, a well-calibrated prior that favors smooth, compressible functions will have small $\mathrm{KL}(Q \| P)$, and the bound is tight. The same framework gives a useful guarantee in one case and a vacuous one in the other, exactly the behavior we need.
+
+Compression bounds (Arora et al., 2018; Suzuki, 2018) work analogously: if the learned network can be compressed to a shorter description without losing much accuracy on the training set, then it generalizes. The description length of the compressed network plays the role that VC dimension played in the classical theory, but it is a property of the specific solution, not the class.
+
+\subsection{Reconciling ``Killed'' and ``Not So Mysterious''}
+
+The reading list for the session that generated this chapter includes both LawrenceC's ``The Paper That Killed Deep Learning Theory'' (2024) and Wilson's ``Deep Learning is Not So Mysterious'' (arXiv:2503.02113). These sound contradictory. They are not.
+
+LawrenceC targets a specific paradigm: the idea that generalization can be explained by showing that the hypothesis class is simple in a data-independent sense. That paradigm is dead. He is careful about this: ``No single paper ever kills a field, and deep learning theory was not exactly the most productive and healthy field at the time.'' The paradigm that died is specifically ``a simple hypothesis class explains generalization,'' not all of theory.
+
+Wilson's ``not mysterious'' is a description of the \emph{replacement} paradigm, not a denial that the classical one failed. Both authors agree on the diagnosis: uniform convergence is the wrong tool. They agree on the replacement: reason about the selected solution, its compressibility, its relationship to the prior induced by the algorithm. Wilson adds the positive claim that this replacement actually works, and that the mechanism, soft inductive biases, is neither exotic nor unexplained.
+
+\begin{anglebox}
+\textbf{The synthesis:} ``Killed'' and ``not so mysterious'' are the same claim with opposite affect. Both reject class-based uniform convergence as the explanation. The crisis was for the classical paradigm; the replacement, data-dependent, algorithm-dependent, compression-based accounting, is alive, growing, and, once you see it clearly, not that mysterious.
+\end{anglebox}
+
+The same synthesis was reached in our discussion group, where a participant correctly identified that the ``effective complexity of the learned solution, not the whole class'' is the right object, an independent rediscovery of the central move.
+
+\section{A Deeper Resolution: Volume, Geometry, and the Shape of the Valley}
+
+\subsection{Donald Hobson's Volume Argument}
+
+In the comment thread on LawrenceC's post, Donald Hobson proposed a parameter-space-volume reading: simplicity emerges because simple solutions occupy \emph{exponentially more volume} in parameter space. A solution that is compressible, that can be described by a short program, is not just a single point in parameter space. It is a large flat region: many different parameter settings compute the same function, because all the ``excess'' parameters can be varied without changing the output. An incompressible memorizing solution is, by contrast, a narrow spike: there is essentially only one parameter setting that fits those specific random labels, and any perturbation destroys the fit.
+
+If SGD samples (approximately) uniformly from the zero-loss region, or more precisely, if SGD's implicit bias gives higher weight to larger flat regions, then SGD will, with high probability, land in a compressible solution rather than a memorizing spike, simply because the compressible region has exponentially more volume.
+
+This argument is not a theorem as stated. It is an intuition. But it is a productive intuition, and it is the bridge to a more rigorous theory.
+
+\subsection{The Spine of This Book: Flat Valleys Generalize}
+
+Return to the image we opened with. The loss landscape is a high-dimensional terrain. SGD is a hiker descending into valleys. The classical theory asks: how many valleys are there, and how deep are the deepest ones? The answer to that question is given by the Rademacher complexity of the class, and Zhang et al.\ showed it tells you nothing useful.
+
+The right question is: what is the \emph{shape} of the valley floor where the hiker stopped? A narrow, sharp valley is brittle. The loss is low at the bottom, but the walls are steep: small perturbations to the data, or to the weights, send you back up. A wide, flat valley is robust. The loss is low across a large region of parameter space: many different weight settings all compute essentially the same function, and all of them generalize, because the function being computed is simple and compressible.
+
+The Holder, the character in this book who asks whether the training solution will hold on new data, does not care how low you went. It cares how wide and flat the floor is. A solution in a flat valley corresponds to a function with many equivalent implementations in parameter space, which corresponds to a function with low Kolmogorov complexity, which corresponds to a function that generalizes. A solution in a sharp valley corresponds to a memorizing function that is tightly fitted to one specific set of labels and will not transfer.
+
+This is not a metaphor. It has a precise mathematical realization in Watanabe's Singular Learning Theory, which we take up in the next chapter. For now, the geometric intuition is sufficient: \textbf{generalization lives in the shape of the valley floor, not its lowest point}.
+
+\subsection{The LLC: Degeneracy-Aware Capacity}
+
+The parameter-space-volume argument leads directly to a new notion of complexity. If what matters is how large the flat region around a solution is, how many directions you can move in without increasing the loss much, then we need a measure of the \emph{local geometry} of the solution, not of the class as a whole.
+
+This is exactly what the Local Learning Coefficient (LLC) measures (Furman, Murfet, et al., 2023; the devinterp library). The LLC is Singular Learning Theory's (Watanabe 2009) degeneracy-aware measure of effective model complexity. Rather than counting parameters or computing Rademacher complexity over the class, it measures the \emph{flatness and degeneracy} of the loss landscape near the specific solution found by training. A solution in a wide flat valley has a low LLC. A solution in a narrow sharp valley has a high LLC. The LLC does not depend on the class; it depends on the specific $\hat{h}$ the algorithm found.
+
+This is why, as one participant in the session noted, the Singular Learning Theory community is not troubled by Zhang et al.\ They already replaced class-based capacity with the LLC, a measure of the local geometry of the selected solution. The Zhang experiment is not a problem for SLT; it is a confirmation that the right object to study is the solution, not the class.
+
+\begin{keybox}
+\textbf{Why the LLC survives Zhang's attack:} The LLC is a property of the local geometry of the specific solution found by training, the shape of the valley floor at the point where SGD stopped. It is not a property of the hypothesis class. It therefore does not die to the observation that the class can fit random labels; it responds correctly in both cases (low LLC for a flat-valley generalizing solution, high LLC for a narrow-valley memorizing solution).
+\end{keybox}
+
+\section{The Holder's Checklist}
+
+We can now state precisely what the Holder, the character responsible for asking whether the solution will transfer to new data, needs from a theory of generalization.
+
+\begin{enumerate}
+\item \textbf{The explanation must be data-dependent.} The same class on different data generalizes differently. Any theory that depends only on the class is vacuous.
+\item \textbf{The explanation must be algorithm-dependent.} The same class with a different optimizer might find different solutions with different generalization properties. Any theory that depends only on the class and ignores the algorithm is vacuous.
+\item \textbf{The explanation must describe the selected solution, not the class.} The Rademacher complexity of $\mathcal{H}$ is not the right complexity measure. The description length, the LLC, the flatness of the valley floor, or the PAC-Bayes posterior complexity of the specific $\hat{h}$ found by training, these are the right measures.
+\item \textbf{The explanation must account for the structure of the data.} Real image distributions, language distributions, and scientific data are \emph{not} uniformly random. They are compressible, they have low Kolmogorov complexity. A network trained on such data and biased toward compressible solutions will find a solution that compresses the data, and such a solution will generalize. A network trained on random labels finds a solution that fits the specific noise instance and does not compress anything, and it will not generalize.
+\end{enumerate}
+
+\begin{flagbox}
+\textbf{Caveat: IID generalization, not OOD.} Everything in this chapter concerns \emph{in-distribution} generalization: the gap between training error and test error when both are drawn from the same distribution. Zhang et al.\ are silent on out-of-distribution generalization, domain shift, and adversarial examples. Those are harder problems, and the framework here does not automatically solve them. The Holder's guarantee covers the IID case; distribution shift requires additional arguments.
+\end{flagbox}
+
+\section{Supporting Technical Material}
+
+\begin{tcolorbox}[title={Technical supplement: Rademacher complexity and why it is maximal for overparameterized nets. A first read can skip this box.}]
+
+The \emph{empirical Rademacher complexity} of a class $\mathcal{H}$ on a sample $S = \{x_1, \ldots, x_n\}$ is defined as
+\[
+\hat{\mathcal{R}}_S(\mathcal{H}) \;=\; \mathbb{E}_\sigma\!\left[\sup_{h \in \mathcal{H}} \frac{1}{n} \sum_{i=1}^n \sigma_i h(x_i)\right],
+\]
+where $\sigma_1, \ldots, \sigma_n$ are independent Rademacher random variables, taking values in $\{-1, +1\}$ with equal probability. This is the expected correlation between $h$ and a random $\pm 1$ labeling. If $\mathcal{H}$ can fit any labeling, which Theorem 1 of Zhang et al.\ guarantees for two-layer ReLU networks with $2n + d$ parameters, then the supremum over $h$ achieves the maximum possible correlation of 1 for every realization of $\sigma$, and $\hat{\mathcal{R}}_S(\mathcal{H}) = 1$.
+
+Plugging this into the standard Rademacher generalization bound:
+\[
+\text{test error}(\hat{h}) \;\le\; \text{train error}(\hat{h}) \;+\; 2 \hat{\mathcal{R}}_S(\mathcal{H}) \;+\; \sqrt{\frac{\ln(1/\delta)}{2n}},
+\]
+with $\hat{\mathcal{R}}_S(\mathcal{H}) = 1$, gives a bound of $\text{train error}(\hat{h}) + 2 + O(1/\sqrt{n})$, which exceeds 1 and is therefore vacuous (all probabilities are at most 1). No information about generalization is conveyed.
+
+The same argument applies to VC dimension: if the class shatters a set of $n$ points (i.e., can realize all $2^n$ labelings of those points), then the VC dimension is at least $n$, and the $\sqrt{d_\mathrm{VC}/n}$ factor in the bound is at least 1, again vacuous.
+
+For a PAC-Bayes bound, by contrast, the complexity term is $\mathrm{KL}(Q \| P)$, where $Q$ is the distribution of solutions output by the algorithm. On random labels, SGD's output is a memorizing solution far from a smooth-function prior $P$, so $\mathrm{KL}(Q \| P)$ is large and the bound is (correctly) vacuous. On true labels, $Q$ concentrates on a compressible solution near the prior, $\mathrm{KL}(Q \| P)$ is small, and the bound is informative. The same formula responds correctly in both cases.
+
+\end{tcolorbox}
+
+\begin{tcolorbox}[title={Technical supplement: Implicit regularization and minimum-norm solutions. A first read can skip this box.}]
+
+In the underdetermined linear regression setting, more parameters $p$ than data points $n$, there are infinitely many weight vectors $\mathbf{w}$ satisfying $X\mathbf{w} = \mathbf{y}$ exactly. Gradient descent initialized at $\mathbf{w} = 0$ converges to the minimum-$\ell_2$-norm solution $\mathbf{w}^* = X^\top (XX^\top)^{-1}\mathbf{y}$ (Gunasekar et al., 2018). This solution minimizes $\|\mathbf{w}\|_2$ subject to fitting the training data.
+
+Zhang et al.\ note that on MNIST and CIFAR-10, the minimum-norm solution of an appropriate kernel (corresponding to the neural tangent kernel regime) already achieves good test accuracy. The minimum-norm solution is the \emph{smoothest} solution consistent with the training data, the one that varies least across input space, and smooth functions generalize. This is one precise realization of the implicit regularization idea: SGD is not just finding \emph{any} interpolating solution, it is finding the one with the smallest norm, and small norm correlates with smoothness, and smoothness correlates with generalization on structured data.
+
+In the nonlinear deep learning setting, the story is more complex and less fully understood. But the minimum-norm / maximum-margin intuitions carry over qualitatively, and the geometric picture, SGD finds a wide flat valley, not a narrow sharp one, is consistent with the minimum-norm characterization in the linear case.
+
+\end{tcolorbox}
+
+\section{What the Finder Knows That the Representer Does Not}
+
+Throughout this chapter we have been running through the hands of two of the three named characters in this book. The Representer, the character responsible for the approximation question, is content. Large neural networks can represent almost any function; Theorem 1 of Zhang et al.\ is, from the Representer's perspective, good news. The class is so expressive that it contains the true target function with ease.
+
+But this is exactly why the Representer cannot answer the Holder's question. The Representer says the class contains both the generalizing solution and the memorizing solution. It cannot say which one training will find.
+
+The Finder, the character responsible for optimization, is the key intermediary. The Finder navigates the loss landscape using SGD. By the geometry of gradient descent, by the flatness of the loss landscape in certain directions, by the structure of the stochastic noise introduced by mini-batches, the Finder is implicitly biased toward solutions in wide flat valleys. On structured data, wide flat valleys correspond to compressible solutions that generalize. On random data, there are no wide flat valleys that fit the labels (because random labels have no compressible explanation), and the Finder is forced into a narrow spike, which fits perfectly, but only because it has memorized the specific noise instance.
+
+The Holder, receiving the solution from the Finder, now asks: is this solution in a wide flat valley? If yes, it will generalize. The LLC and PAC-Bayes machinery are the tools for answering this question rigorously.
+
+\begin{anglebox}
+\textbf{The move:} The Representer counts the class. The Finder navigates the landscape. The Holder asks about the valley floor. Generalization theory must follow the Holder's question, not the Representer's count.
+\end{anglebox}
+
+\section{A Problem You Could Not Have Solved at the Chapter's Start}
+
+We opened with a puzzle: a billion-parameter network should overfit but does not. You now have the tools to diagnose this precisely.
+
+\begin{enumerate}
+\item \textbf{Does a capacity bound explain this?} No. The network's hypothesis class has Rademacher complexity close to 1 (it fits random labels), so any Rademacher bound is vacuous. The billion parameters do not help the classical theory; they hurt it.
+
+\item \textbf{Does explicit regularization explain it?} No. Zhang et al.\ showed that the network generalizes without explicit regularization, and memorizes random labels with it. Regularization is a tuning knob, not the mechanism.
+
+\item \textbf{What does explain it?} The Finder (SGD) has an implicit bias toward solutions in wide, flat regions of the loss landscape, regions where many parameter settings produce the same function. On the structured data of real images and language, these wide flat regions correspond to compressible functions: functions that can be described by a short program. Compressible functions generalize because they have captured a real regularity in the data rather than fitting noise. On random labels, no wide flat region of zero loss exists (because the labels have no compressible explanation), and the Finder is pushed into a narrow spike. The Holder certifies generalization not by counting the class but by measuring the flatness of the valley floor where the Finder stopped.
+
+\item \textbf{What tools certify generalization without dying to Zhang's attack?} PAC-Bayes bounds (which measure the KL divergence between the posterior of training outputs and a prior, not the Rademacher complexity of the class) and the Local Learning Coefficient (which measures the degeneracy and flatness of the loss landscape near the specific solution found). Both are properties of the selected solution, not the class, and both respond correctly in both the true-label and random-label cases.
+\end{enumerate}
+
+The billion-parameter network generalizes because SGD, the Finder, navigated a landscape shaped by the structure of real data and found a solution in a wide, flat valley. The valley is wide because the function it computes is compressible; it has many equivalent implementations in parameter space, just as a short program can be padded with dead code in infinitely many ways. The Holder endorses this solution not because the class is small, but because the floor of this particular valley is broad and flat.
+
+Generalization lives in the shape of the valley floor.
+
+\begin{quotebox}
+``The hypothesis class of neural networks that are learnable with standard techniques cannot be simple in any useful sense, at least for complexity measures that depend only on properties of the hypothesis class and (data-independent) properties of the learning algorithm.''
+
+\smallskip
+\noindent, LawrenceC, ``The Paper That Killed Deep Learning Theory,'' LessWrong/Alignment Forum, 2024.
+\end{quotebox}
+
+\bigskip
+\noindent\textbf{Primary sources for this chapter:}
+
+\begin{itemize}
+\item Zhang, C., Bengio, S., Hardt, M., Recht, B., and Vinyals, O. ``Understanding Deep Learning Requires Rethinking Generalization.'' arXiv:1611.03530, ICLR 2017.
+\item LawrenceC. ``The Paper That Killed Deep Learning Theory.'' LessWrong/Alignment Forum, post ZvQfcLbcNHYqmvWyo, 2024.
+\item Wilson, A.~G. ``Deep Learning is Not So Mysterious or Different.'' arXiv:2503.02113, 2025.
+\item Nagarajan, V. And Kolter, J.~Z. ``Uniform Convergence May Be Unable to Explain Generalization in Deep Learning.'' NeurIPS 2019.
+\item Nakkiran, P., Kaplun, G., Bansal, Y., Yang, T., Barak, B., and Sutskever, I. ``Deep Double Descent: Where Bigger Models and More Data Hurt.'' arXiv:1912.02292, ICLR 2020.
+\item Dziugaite, G.~K. And Roy, D.~M. ``Computing Nonvacuous Generalization Bounds for Deep (Stochastic) Neural Networks with Many Parameters.'' UAI 2017.
+\item Watanabe, S. \textit{Algebraic Geometry and Statistical Learning Theory.} Cambridge University Press, 2009.
+\item Neyshabur, B., Tomioka, R., and Srebro, N. ``In Search of the Real Inductive Bias: On the Role of Implicit Regularization in Deep Learning.'' ICLR Workshop, 2015.
+\item Hardt, M., Recht, B., and Singer, Y. ``Train Faster, Generalize Better: Stability of Stochastic Gradient Descent.'' ICML 2016.
+\item Gunasekar, S., Lee, J., Soudry, D., and Srebro, N. ``Characterizing Implicit Bias in Terms of Optimization Geometry.'' ICML 2018.
+\end{itemize}

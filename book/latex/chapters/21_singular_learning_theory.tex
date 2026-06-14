@@ -1,0 +1,513 @@
+\chapter{Singular Learning Theory}
+\label{chap:slt}\label{ch:SLT}
+
+\section{The Confusion This Chapter Resolves}
+
+Here is the moment the discussion group hit a wall. Someone had been building a beautiful chain of reasoning, step by careful step, and every link was correct. A neural network lives in a vast parameter space, but the map from parameters to functions is not injective: many parameter settings produce the same input-output behavior. That redundancy means the Fisher Information Matrix (FIM) is rank-deficient. Its zero-eigenvalue directions are the ``flat'' directions, the ones along which you can move without changing the function at all. Its nonzero-eigenvalue directions are the genuinely independent degrees of freedom, the candidate ``building blocks'' of whatever program the network has learned. So, someone said, just eigendecompose the FIM and read off the structure.
+
+The room fell quiet. Someone asked: ``Isn't that just eigenvectors?''
+
+It is. And that is exactly where the classical picture breaks down. The FIM eigenspectrum is a quadratic approximation to the loss landscape around a point. At a singularity, which is precisely where trained neural networks live, the quadratic term vanishes along the degenerate directions. The eigenspectrum of the FIM cannot see the higher-order geometry that actually governs the model's complexity, its model-selection behavior, and its developmental transitions. The room had independently re-derived the setup of Singular Learning Theory (Watanabe 2009) but stopped one step short of the tool that SLT provides to replace the FIM count: the \emph{real log canonical threshold}, or RLCT, and its estimable local version, the \emph{Local Learning Coefficient} (LLC).
+
+This chapter builds the full path. We begin with the geometry of the parameter-to-function map, show why the FIM is both the right first tool and an insufficient final one, introduce the RLCT and LLC as the degeneracy-aware corrections, connect them to the NTK duality, explain the lazy-versus-feature-learning distinction, and arrive at the stagewise-development picture of training. The spine metaphor of this book runs through everything: \emph{generalization lives in the shape of the valley floor, not its lowest point}. In singular models, the valley floor is not a point but an extended degenerate variety, and the geometry of that variety is exactly what the RLCT measures.
+
+\begin{keybox}
+\textbf{The central arc of this chapter.} The parameter-function map is non-injective $\Rightarrow$ the FIM is degenerate (a flat valley floor, not a quadratic bowl) $\Rightarrow$ eigenvalue counting is the wrong instrument at the interesting points $\Rightarrow$ the RLCT / LLC is the birational invariant that correctly measures degeneracy $\Rightarrow$ training proceeds as stagewise development, with each stage separated by a phase transition trackable via the LLC.
+\end{keybox}
+
+\textit{[Figure: A cartoon of the parameter-to-function map. On the left, a high-dimensional parameter space with a shaded ``fiber'' of parameters all mapping to the same function. On the right, function space with a single point labeled ``the function.'' The fiber is the source of degeneracy. The FIM's null space is tangent to the fiber; the RLCT measures the volume of the fiber near the optimum.]}
+
+\section{The Three Protagonists Revisited}
+
+Before entering the formalism, recall our three named characters. The \textbf{Representer} asks whether the architecture can express the right function at all. The \textbf{Finder} asks whether training will locate that function in parameter space. The \textbf{Holder} asks whether the found solution will generalize to new data.
+
+Singular Learning Theory is, at its heart, a theory about the \textbf{Holder}. It asks: given that training has descended into some region of parameter space, what is the model's true generalization cost? The classical answer, embodied in the Bayesian Information Criterion (BIC) and in Laplace approximation, assumes that the loss landscape around the optimum looks like a quadratic bowl, a clean Gaussian. For neural networks that assumption is structurally false, and SLT provides the correct replacement.
+
+But SLT also speaks to the \textbf{Finder}. The degeneracy that makes the FIM singular is the same degeneracy that shapes the loss landscape into extended flat valleys, and those valleys are what SGD navigates during training. The stages of training, the plateaus, the sudden drops, the phase transitions, all arise from the geometry of successive singularities encountered as the Finder descends. So SLT is not merely a generalization theory; it is the geometric language in which the Finder's journey is written.
+
+\section{The Parameter-Function Map and the Birth of Degeneracy}
+
+\subsection{Two Spaces, One Map}
+
+Let $\params \in \R^d$ denote the parameters of a neural network and let $f_\params$ denote the function it computes. Define the \emph{parameter-function map}
+
+\[
+\pmap : \R^d \to \mathcal{F}, \qquad \pmap(\params) = f_\params,
+\]
+
+where $\mathcal{F}$ is the space of all functions the architecture can express. For a linear model, $\pmap$ is injective: different parameters give different functions. For a neural network of any nontrivial depth, $\pmap$ is dramatically non-injective.
+
+Why? Several structural reasons conspire.
+
+\begin{enumerate}
+\item \textbf{Permutation symmetry.} Swap two hidden units in the same layer along with all their incoming and outgoing weights: the function is unchanged. A network with $H$ hidden units in one layer has at least $H!$ parameter settings realizing each function.
+\item \textbf{Rescaling symmetry.} In a ReLU network, multiplying the weights entering a unit by $c > 0$ and the weights leaving it by $1/c$ leaves the function unchanged.
+\item \textbf{Dead units and saturated activations.} A unit whose input is always in the saturated region of a sigmoid contributes nothing to the function regardless of its weights.
+\item \textbf{Generic redundancy.} Beyond these structural symmetries, overparameterized networks have far more parameters than the intrinsic dimensionality of the function class they explore, creating high-dimensional fibers above every point in function space.
+\end{enumerate}
+
+The fiber $\pmap^{-1}(f)$ above a function $f$ is the set of all parameter vectors that realize $f$. It is not a discrete set; it is typically a continuous manifold of positive dimension. The parameter optimum is not a point but a \emph{variety}, an extended geometric object. The loss function is constant along this variety, so the Hessian of the loss (and the FIM) must be degenerate: its null space is tangent to the fiber.
+
+\begin{anglebox}
+\textbf{The move.} The degeneracy of the FIM is not a nuisance to be regularized away. It is the geometric signature of the model's internal symmetries and compositional structure. The fiber above the optimum is the ``flat valley floor'' of the spine metaphor made precise. Generalization is governed by the \emph{shape} of that floor, specifically by its volume-scaling properties under the loss, and the RLCT is the invariant that encodes that shape. (Appendix~ef{ch:code} verifies the volume-scaling exponents and the free energy formula numerically.)
+\end{anglebox}
+
+\subsection{The Fisher Information Matrix as a Pullback Metric}
+
+The FIM is defined as
+
+\[
+\fisher(\params) = \E_x \left[ \nabla_\params \log p(y \mid x, \params) \, \nabla_\params \log p(y \mid x, \params)^\top \right].
+\]
+
+For the standard exponential-family output head (Gaussian regression, softmax classification), this equals the negative expected log-likelihood Hessian evaluated at $\params$. It also equals the \emph{Gauss-Newton matrix}:
+
+\[
+\fisher(\params) = \E_x \left[ \jac(\params, x)^\top H_{\mathrm{out}} \, \jac(\params, x) \right],
+\]
+
+where $\jac(\params, x) = \partial f_\params(x) / \partial \params$ is the parameter-output Jacobian and $H_{\mathrm{out}}$ is the output-space curvature. Geometrically, $\fisher$ is the \emph{pullback} of the Fisher-Rao metric on the output distribution manifold back onto parameter space via $\pmap$. It is the metric that Amari's natural gradient uses to correct for the curvature of the parameter-to-distribution map (Amari 1998).
+
+Because $\pmap$ is non-injective, the pullback must be degenerate: any tangent vector in the null space of $\mathrm{d}\pmap$ pulls back to a zero vector, hence a zero eigenvalue of $\fisher$. The FIM's null space is precisely the tangent space to the fiber. Empirically, the FIM of deep neural networks is pathologically heavy-tailed: a small number of eigenvalues are large (the functionally sensitive directions), and the vast majority cluster near zero (the degenerate directions). This was characterized precisely for one-hidden-layer networks by Karakida, Akaho, and Amari (``Universal Statistics of Fisher Information in Deep Neural Networks,'' arXiv:1806.01316, AISTATS 2019) and for finite-width random matrix models by Pennington and Worah (NeurIPS 2018).
+
+The room's intuition was therefore exactly right: the nonzero eigenvectors of $\fisher$ point in the directions along which the function actually changes, the candidate ``building blocks'' of the learned program. The zero eigenvectors point along the fibers, the symmetry directions. So eigendecompose $\fisher$, project onto the nonzero subspace, and you have the independent degrees of freedom.
+
+\textit{[Figure: The FIM eigenspectrum of a small trained MLP. A log-scale histogram showing a heavy tail near zero and a small number of large eigenvalues. The caption notes that the ``effective rank'' (number of eigenvalues above a threshold) is far smaller than the parameter count.]}
+
+\subsection{The NTK-FIM Duality}
+
+One participant in the morning discussion raised the Neural Tangent Kernel (NTK), and the connection is exact. Let $J$ be the stacked Jacobian whose rows are $\nabla_\params f_\params(x_i)$ for each training example $x_i$. Then:
+
+\begin{align}
+\ntk &= J J^\top \qquad \text{(Gram matrix in function/sample space)}, \\
+\fisher &\approx J^\top J \qquad \text{(Gram matrix in parameter space)}.
+\end{align}
+
+These are the two Gram matrices of the same linear map $J$. A standard result in linear algebra states that $J J^\top$ and $J^\top J$ have identical nonzero eigenvalues. The eigenvectors differ (they live in sample space versus parameter space), but the eigenvalues are the same. So the ``independent modes'' the room was pointing at, whether called FIM eigenvectors or NTK eigenvectors, are the same object viewed from two sides of the same Jacobian.
+
+\begin{keybox}
+\textbf{NTK-FIM duality.} $\ntk = J J^\top$ governs gradient-descent dynamics in function space. $\fisher \approx J^\top J$ measures curvature in parameter space. They share all nonzero eigenvalues. The independent functional modes of the network and the curvature modes of parameter space are the same spectrum.
+\end{keybox}
+
+This duality is made explicit in Jacot, Gabriel, and Hongler's foundational paper (``Neural Tangent Kernel,'' arXiv:1806.07572, NeurIPS 2018) and is stated as a precise linear-transformation relationship in Takeuchi et al.\ (arXiv:2507.18555, 2025).
+
+\subsection{The Crucial Caveat: Lazy Versus Feature-Learning Regimes}
+
+The ``eigenvectors = learned building blocks'' reading carries a major qualification that must be stated plainly.
+
+In the \emph{lazy} or \emph{NTK regime}, which occurs at large width under the standard parameterization, the kernel $\ntk$ is essentially frozen at its random-initialization value throughout training. The network learns by adjusting the coefficients in a fixed basis determined by the random init, not by learning new features. In this regime the FIM eigenvectors describe the geometry of a random initialization, not anything the network learned. The \emph{Representer} and \emph{Finder} are both operating in a fixed basis; no new program components are being synthesized.
+
+Feature learning, the regime where the network actually adjusts its internal representations, requires leaving the NTK regime. This is achieved by the \emph{maximal update parameterization} ($\mu$P), developed by Yang and Hu (``Feature Learning in Infinite-Width Neural Networks,'' arXiv:2011.14522, ICML 2021), which scales learning rates so that hidden layer updates remain $O(1)$ in width. In the $\mu$P / feature-learning regime the Jacobian $J$ changes during training, the eigenvectors of $\fisher$ evolve, and they do track the emergence of functional structure.
+
+\begin{flagbox}
+\textbf{Honesty flag.} The ``FIM eigenmodes = program components'' reading is only justified in the feature-learning regime. In the NTK (lazy) regime the FIM describes random geometry. Most large models trained with standard optimizers and moderate learning rates sit somewhere between these extremes, and the precise location matters for interpreting FIM-based diagnostics.
+\end{flagbox}
+
+\section{Why the Quadratic Picture Breaks at the Singularity}
+
+\subsection{The Naive Attempt and Where It Fails}
+
+Here is the naive attempt the reader might now make: count the nonzero eigenvalues of $\fisher$ at the training optimum, call that count $d_{\mathrm{eff}}$, and use $d_{\mathrm{eff}} / 2$ as the effective model complexity for Bayesian model selection. This is, essentially, the logic of the Bayesian Information Criterion:
+
+\[
+\mathrm{BIC} = -2 \log p(\mathrm{data} \mid \hat\params) + d \log n,
+\]
+
+where $d$ is the parameter count and $n$ is the sample size. The $d \log n$ term comes from the asymptotic expansion of the log marginal likelihood under the assumption that the FIM is full-rank at the optimum, so the posterior is a clean Gaussian and the Laplace approximation is exact. Replacing $d$ with $d_{\mathrm{eff}}$ (the FIM rank) would be an improvement, but it is still a quadratic approximation.
+
+The problem is that at a singularity, the quadratic approximation is wrong not merely in magnitude but in kind. The loss function near a singular point is not well approximated by any quadratic form. The singularity is a point (or variety) where the Hessian of the loss is degenerate, and the leading behavior of the loss is determined by higher-degree terms in the Taylor expansion. The FIM rank counts zero versus nonzero eigenvalues, but it cannot distinguish between a mildly degenerate quadratic (where a BIC-style correction might still work) and a genuine singularity where the loss landscape has a qualitatively different shape.
+
+Concretely: if two directions in parameter space both have zero FIM eigenvalue, the FIM treats them identically. But one might be a genuine symmetry direction (the loss is flat to all orders) while the other might be a direction along which the loss grows as $\params^4$ rather than $\params^2$. The volume of the loss sublevel set scales very differently in these two cases, and it is the volume that controls Bayesian model selection, the free energy, and generalization.
+
+\textit{[Figure: Three cartoon loss cross-sections along a degenerate direction. Left: flat (genuine symmetry, loss constant). Center: quartic (genuine singularity, loss grows as $\params^4$). Right: quadratic (regular). The FIM is zero in both the left and center cases, but the Bayesian volumes are radically different.]}
+
+\subsection{The Watanabe Theorem: RLCT Replaces $d/2$}
+
+Sumio Watanabe spent years in the 1990s and 2000s developing a framework to handle exactly this situation, eventually crystallized in his monograph \emph{Algebraic Geometry and Statistical Learning Theory} (Cambridge University Press, 2009). The central result, which we state here and derive in the box below, is:
+
+\begin{keybox}
+\textbf{Watanabe's Theorem (informal).} For a singular statistical model, the log marginal likelihood satisfies
+\[
+\log p(\mathrm{data}) = n L_n(\hat\params) - \rlct \log n + (m-1) \log \log n + O(1),
+\]
+where $L_n$ is the empirical loss, $m$ is a positive integer, and $\rlct$ is the \emph{real log canonical threshold (RLCT)} of the singularity. For a regular model (full-rank FIM), $\rlct = d/2$ exactly. For a singular model, $\rlct \le d/2$, with equality if and only if the model is regular.
+\end{keybox}
+
+The RLCT is a birational invariant from algebraic geometry: it is computed via \emph{resolution of singularities} (Hironaka 1964), a procedure that blows up the singular point into a smooth manifold and reads off the threshold from the resulting geometry. For our purposes, the key properties are:
+
+\begin{enumerate}
+\item $\rlct$ is the correct replacement for $d/2$ in all Bayesian model-selection formulae for singular models, including the widely-used BIC and the widely-used Laplace approximation, both of which are simply invalid for neural networks.
+\item $\rlct \le d/2$ always. The gap $d/2 - \rlct \ge 0$ measures the degree of degeneracy. Larger degeneracy (more extended flat valley floor) means smaller $\rlct$, which means a \emph{lower} effective complexity penalty. Flat is good: it means the model is assigned fewer effective parameters and is preferred by the Bayesian criterion.
+\item For a neural network, $\rlct$ is not a global constant of the architecture: it depends on the specific parameter point (the specific valley floor the training has reached), on the data distribution, and on the local geometry of the singularity. This is what makes it a \emph{local} learning coefficient.
+\end{enumerate}
+
+The paper that brought this into the deep learning discourse is Murfet and Wei et al., ``Deep Learning is Singular, and That's Good'' (arXiv:2010.11560), which argues that the singularity is not a pathology to be avoided but the very mechanism of generalization: simpler programs correspond to singularities of higher degeneracy (lower $\rlct$), and the Bayesian posterior naturally upweights these over more complex solutions.
+
+\begin{flagbox}
+\textbf{Why FIM equals the Hessian at the optimum.} A recurring point of confusion: the FIM is defined as an expectation over data, while the Hessian of the loss is a property of the loss function at a specific parameter point. Why does anyone claim they are equal at the optimum?
+
+For a model $p(y \mid x, \params)$ with log-likelihood $\ell(\params) = \log p(y \mid x, \params)$, the Hessian of the negative log-likelihood is $-\nabla^2_\params \ell$. The Fisher information is $\E[-\nabla^2_\params \ell] = \E[\nabla_\params \ell \, \nabla_\params \ell^\top]$ (these are equal by a standard identity, valid whenever $\int p \, \mathrm{d}y = 1$ can be differentiated under the integral sign). So the FIM equals the \emph{expected} Hessian of the negative log-likelihood, where expectation is over data drawn from the model's own distribution at $\params$.
+
+At a population optimum $\params^*$ (where the model distribution matches the true data distribution), the empirical loss Hessian $\nabla^2 \loss(\params^*)$ converges to the FIM as $n \to \infty$ by the law of large numbers (the empirical average converges to the expectation). So ``FIM equals Hessian at the optimum'' is an asymptotic statement, valid in the large-data limit, and at a population optimum, not just any local minimum of the training loss. In practice, training minima are not population optima, so this equality is approximate. The FIM and the Hessian nonetheless share their degeneracy structure (both are degenerate in the same null space directions), which is all that matters for the singularity picture.
+\end{flagbox}
+
+\begin{quotebox}
+``The singularity of the model is not a defect, but an expression of its capacity to concentrate posterior mass on solutions of low complexity.''\\
+\medskip, Watanabe, \emph{Algebraic Geometry and Statistical Learning Theory}, 2009.
+\end{quotebox}
+
+\subsection{A Worked Illustration: The Two-Parameter Singular Model}
+
+To make the RLCT concrete before stating the full theory, consider the simplest possible singular model. Let the parameter space be $(\params_1, \params_2) \in \R^2$ and the loss (Kullback-Leibler divergence to the true distribution) be
+
+\[
+\loss(\params) = \params_1^2 \params_2^2.
+\]
+
+The minimum is zero, achieved on the two lines $\{\params_1 = 0\}$ and $\{\params_2 = 0\}$. This is a genuinely singular minimum: the Hessian of $\loss$ at the origin is
+
+\[
+\nabla^2 \loss(0, 0) = \begin{pmatrix} 0 & 0 \\ 0 & 0 \end{pmatrix},
+\]
+
+identically zero. The FIM is zero everywhere in parameter space (since both partial derivatives of $\loss$ are zero at the origin, as are their products). Eigenvalue counting gives zero, and naive BIC would assign this model zero effective parameters. But the loss sublevel set $\{\loss(\params) \le \epsilon\}$ has volume approximately $c \epsilon^{1/2} \log(1/\epsilon)$ for small $\epsilon$, which corresponds to $\rlct = 1/2$ (the exponent in $\epsilon^\rlct$). So the correct effective parameter count is $\rlct = 1/2$, not zero. The singularity contributes one-half of a parameter's worth of complexity, and BIC with $d_{\mathrm{eff}} = 0$ wildly underestimates even this modest complexity.
+
+This example, due to Watanabe, illustrates the general principle: the RLCT is determined by the volume growth of the loss sublevel sets, which is a property of the full Taylor expansion at the singularity, not just the quadratic term.
+
+\begin{quotebox}
+\textit{A first read can skip the following derivation box, which shows how the RLCT arises from the zeta function of the singularity. The main narrative is complete without it.}
+\end{quotebox}
+
+\begin{keybox}
+\textbf{The zeta function and the RLCT (derivable derivation).}
+
+Define the \emph{zeta function} of the loss $\loss$ at a parameter point $\params^*$:
+\[
+\zeta(z) = \int_{\params \in U} \loss(\params)^z \, \varphi(\params) \, \mathrm{d}\params, \qquad z \in \mathbb{C},
+\]
+where $U$ is a neighborhood of $\params^*$ and $\varphi$ is a smooth cutoff. This integral converges for $\mathrm{Re}(z) > 0$ and extends meromorphically to $\mathbb{C}$. The \emph{real log canonical threshold} $\rlct$ is the negative of the largest pole of $\zeta(z)$ on the negative real axis:
+\[
+\rlct = -\sup\{s < 0 : \zeta(z) \text{ has a pole at } z = s\}.
+\]
+For a regular quadratic minimum ($\loss \approx \|\params\|^2$ near $\params^*$), a standard Gaussian integral gives $\zeta(z) \propto \Gamma(z + d/2)$, whose leftmost pole is at $z = -d/2$, so $\rlct = d/2$. For the singular example $\loss = \params_1^2 \params_2^2$, a change to polar coordinates and a residue calculation gives a pole at $z = -1/2$, so $\rlct = 1/2$. Watanabe's main theorem then shows that the free energy (negative log marginal likelihood) satisfies
+\[
+F_n = n L_n(\hat\params) + \rlct \log n - (m-1) \log \log n + O_p(1),
+\]
+where $m$ is the order of the pole. This is the \emph{Widely Applicable BIC} (WBIC), and it replaces the classical BIC $d \log n$ with the geometry-aware term $\rlct \log n$.
+\end{keybox}
+
+\section{The Local Learning Coefficient}
+
+\subsection{From Global RLCT to Local LLC}
+
+The RLCT as defined above is a property of a fixed parameter point $\params^*$ (typically the true parameter, the population optimum). For a model being trained by SGD, the relevant quantity is not the global RLCT of the architecture but the \emph{local} RLCT at the current position in parameter space, which changes as training progresses. This motivated the definition of the \textbf{Local Learning Coefficient (LLC)}.
+
+The LLC was introduced and developed by Lau, Furman, Wang, Murfet, and Wei in ``The Local Learning Coefficient: A Singularity-Aware Complexity Measure'' (arXiv:2308.12108, AISTATS 2024; earlier circulated as ``Quantifying Degeneracy in Singular Models via the Learning Coefficient''). Zach Furman, whose program-synthesis work runs through this entire chapter, is a primary author of this paper.
+
+\begin{keybox}
+\textbf{Definition: Local Learning Coefficient.} Let $\hat\params$ be the current parameter vector (e.g., the current training checkpoint). The \emph{local learning coefficient} $\llc(\hat\params)$ is the RLCT of the loss landscape in a neighborhood of $\hat\params$, estimated by sampling the local tempered posterior
+\[
+p_\beta(\params \mid \mathrm{data}) \propto \exp\left(-\beta n \, \loss(\params)\right) \cdot \mathbf{1}[\params \in U(\hat\params)],
+\]
+where $\beta$ is an inverse temperature (``resolution dial'') and $U(\hat\params)$ is a local neighborhood enforced by a quadratic confinement term. The estimator uses stochastic-gradient Langevin dynamics (SGLD).
+\end{keybox}
+
+The LLC satisfies a fundamental bridge property:
+
+\begin{keybox}
+\textbf{The LLC-FIM bridge.} When the FIM is full-rank at $\hat\params$ (the model is locally regular), $\llc(\hat\params) = \mathrm{rank}(\fisher(\hat\params)) / 2$ exactly. When the FIM is degenerate, $\llc(\hat\params) < \mathrm{rank}(\fisher(\hat\params)) / 2$, with the gap measuring the higher-order degeneracy that eigenvalue counting cannot see.
+\end{keybox}
+
+This is the one sentence that bridges the room's FIM eigendecomposition idea to the correct tool. The FIM rank divided by two is an \emph{upper bound} on the LLC; the LLC is the tighter, degeneracy-aware version. In the regular regime (where the FIM is full-rank), the two coincide and the room's idea is exactly right. In the singular regime (where the interesting structure lives), the LLC departs from the FIM rank and captures structure that eigenvalue counting misses entirely.
+
+The practical estimator, including a scalable quadratic confinement scheme validated on deep linear networks, transformers, and ResNets up to 100 million parameters, is described in Furman and Lau, ``Estimating the Local Learning Coefficient at Scale'' (arXiv:2402.03698, 2024). The open-source \texttt{devinterp} library implements this estimator.
+
+\subsection{What the LLC Measures: Volume, Not Curvature}
+
+To fix the intuition: the LLC measures how the volume of the loss sublevel set $\{\loss(\params) \le \epsilon\}$ grows as $\epsilon \to 0$, in the neighborhood of the current parameter point. Specifically,
+
+\[
+\mathrm{Vol}\left(\{\params \in U(\hat\params) : \loss(\params) \le \epsilon\}\right) \sim C \, \epsilon^{\llc(\hat\params)} \left(\log \frac{1}{\epsilon}\right)^{m-1}
+\]
+
+for small $\epsilon$. A larger LLC means the volume shrinks faster as $\epsilon$ decreases (the valley narrows quickly), corresponding to a more complex model with fewer degenerate directions. A smaller LLC means the volume shrinks slowly (the valley is extended and flat), corresponding to a simpler, more degenerate model. The Bayesian posterior assigns more mass to regions of large volume, so a lower LLC directly translates to a higher posterior probability: simpler programs (lower LLC) are preferred.
+
+This is the spine metaphor made quantitative: \emph{generalization lives in the shape of the valley floor}. The LLC is the shape-descriptor. A wide, flat valley floor (low LLC) means a simple program that generalizes well. A narrow, pointlike valley (LLC near $d/2$) means a complex program near the BIC limit.
+
+\textit{[Figure: Two loss landscape cross-sections near minima. Left: a wide, flat valley (low LLC), labeled ``simple program.'' Right: a narrow, sharp valley (LLC near $d/2$), labeled ``complex program.'' Arrows indicate the Bayesian posterior mass concentration; more mass pools in the wide valley.]}
+
+\subsection{The SGLD Estimator and the Resolution Dial}
+
+The practical LLC estimator works as follows. Initialize SGLD at $\hat\params$ with a confinement term $\gamma \|\params - \hat\params\|^2$ that prevents the sampler from wandering too far. Run SGLD at inverse temperature $\beta$ for $T$ steps, collecting a trajectory $\{\params_t\}$. The LLC is estimated from the slope of the expected loss as a function of $\log n$ (the log sample size), using the asymptotic formula $\E_\beta[\loss(\params)] \approx \loss(\hat\params) + \llc / (\beta n)$.
+
+The inverse temperature $\beta$ functions as a resolution dial on the loss landscape, as clarified by Chen and Murfet (``Modes of Sequence Models and Learning Coefficients,'' arXiv:2504.18048, 2025). At high $\beta$ (cold temperature), the sampler probes only the immediate neighborhood of $\hat\params$, resolving fine-grained local structure. At low $\beta$ (hot temperature), the sampler explores a broader region, averaging over coarser structure. Features of the singularity below a certain amplitude threshold in the loss are invisible to the SGLD sampler at a given $\beta$; they must be resolved by increasing $\beta$.
+
+\section{Eigen-Directions as Building Blocks: What Holds and What Breaks}
+
+\subsection{The Room's Idea, Repaired}
+
+Return to the morning discussion's central proposal: the nonzero eigenvectors of $\fisher$ are the independent building blocks of the program the network has learned. We now have the tools to say precisely what this captures and what it misses.
+
+\textbf{What it captures correctly.}
+In the feature-learning regime and away from singularities, the nonzero FIM eigenvectors span the tangent space to the parameter manifold in directions that actually change the function. Decomposing the learned function into these modes gives a basis of independent functional components. The NTK-FIM duality (Section 3.3) means these are the same modes that govern gradient-flow dynamics, so they are also the directions in which training makes progress. For a shallow or mildly singular model, the room's idea is essentially correct.
+
+\textbf{What it misses.}
+At a genuine singularity, two problems arise simultaneously. First, the FIM has a large null space, and the modes within that null space are not all equivalent: some are genuine symmetry directions (flat to all orders) and some are directions along which the loss has a polynomial zero of higher order. Second, the eigenvectors of the FIM change as the network trains, because the Jacobian $J$ changes (in the feature-learning regime). The FIM at a checkpoint is a snapshot of the current geometry, not a static decomposition.
+
+The LLC resolves both problems. It measures the total degeneracy (including higher-order zeros) as a single scalar, and it is estimated locally at each checkpoint, so it tracks the evolving geometry throughout training.
+
+\subsection{The Global FIM Versus Intermediate Sub-Circuits}
+
+The discussion group raised a sharper objection: a global output-level FIM captures the geometry of the full parameter-to-output map but misses intermediate sub-circuits. A sub-algorithm inside the network (an induction head, a curve detector, a modular-addition circuit) operates on intermediate activations and has its own inputs and outputs. The full FIM does not naturally decompose into per-circuit contributions.
+
+One participant proposed the solution: restrict the FIM to a subset of parameters (a single layer, a single head) and track it over training. This instinct is exactly right, and it has been formalized as the \emph{refined LLC (rLLC)} by Wang, Hoogland, van Wingerden, Furman, and Murfet in ``Differentiation and Specialization of Attention Heads via the Refined Local Learning Coefficient'' (arXiv:2410.02984, ICLR 2025).
+
+\begin{keybox}
+\textbf{The Refined LLC (rLLC).} Two refinements of the LLC are defined:
+\begin{itemize}
+\item The \emph{weight-refined LLC (wrLLC)} restricts the SGLD sampling to a subset of weights (e.g., a single attention head or a single layer), measuring the local degeneracy of that sub-circuit.
+\item The \emph{data-refined LLC (drLLC)} restricts the loss expectation to a subset of the data distribution (e.g., sequences containing $n$-gram patterns versus induction patterns), measuring which data structures activate the sub-circuit's degeneracy.
+\end{itemize}
+Combined, the rLLC maps which components respond to which structures in the data.
+\end{keybox}
+
+The Wang et al.\ (ICLR 2025) paper applied wrLLC and drLLC to transformer attention heads and found that per-head wrLLC curves diverge over training, with each head specializing to different data structures ($n$-grams, induction patterns, bracket matching). The analysis surfaced a previously unidentified ``multigram'' circuit whose wrLLC trajectory was distinct from all known head types. This is the room's ``layer-restricted FIM tracked over training'' instinct, executed with the degeneracy-aware invariant that the FIM alone cannot provide.
+
+The explicit bridge between loss-landscape degeneracy and mechanistic interpretability circuits is built in two companion papers from the Apollo Research group: Bushnaq, Mendel, Heimersheim et al., ``Using Degeneracy in the Loss Landscape for Mechanistic Interpretability'' (arXiv:2405.10927) and ``The Local Interaction Basis'' (arXiv:2405.10928). These papers demonstrate that degenerate directions in the loss landscape correspond directly to the weight-invariances that define circuits in the mech-interp sense, providing the formal link between the geometric view (FIM null space) and the circuit view (ablation-defined functional units).
+
+\section{Programs as Singularities}
+
+\subsection{The Functions-Programs Distinction, Formalized}
+
+Throughout this book we have insisted on the distinction between a function (the input-output map) and a program (the compositional algorithmic structure that computes it). A lookup table and a modular algorithm can realize the same function, but they generalize differently, they have different degeneracy structure, and they correspond to different positions in parameter space. The claim that ``simplicity'' is defined over programs, not functions, is the engine of the entire Solomonoff-to-deep-learning analogy.
+
+But what precisely is a ``program'' in this context? Furman's program-synthesis post notes that ``programs are NOT sharp regions of parameter space (smoothness dissolves any boundary); the structure lives in the degeneracies.'' The formalization is due to Murfet and Troiani in ``Programs as Singularities'' (arXiv:2504.08075, April 2025).
+
+The construction embeds Turing-machine codes into a smooth parameter space by building a potential function (a differentiable loss) whose critical points correspond to the machines. The Taylor expansion of the loss at each critical point encodes the machine's internal structure: the coefficients of the Taylor series capture the machine's transition function, tape alphabet, and state space. The key result is:
+
+\begin{keybox}
+\textbf{Programs as Singularities (Murfet-Troiani 2025).} Two Turing machines computing the same function (same input-output map) but implementing different algorithms (different internal mechanisms) sit at critical points of \emph{different geometric type}. Their Taylor expansions are non-equivalent as singularities: they have different RLCTs, different resolution structures, different Milnor numbers. The loss/likelihood alone cannot distinguish them (same function = same loss value on any input-output data). But the Bayesian posterior, governed by the RLCT of the singularity, \emph{can} distinguish them: the simpler algorithm occupies a singularity of higher degeneracy (lower RLCT) and therefore receives higher posterior mass.
+\end{keybox}
+
+A ``program'' in this framework is identified with the \emph{geometry of the parameter-function map near a critical point}, not with the function it realizes. The Bayesian machinery (which is what SGD implicitly approximates, in the Solomonoff analogy) selects among programs by their singularity type, not their input-output behavior. This is why two networks that generalize differently can compute the same function on the training set: they sit at singularities of different geometry, and the posterior favors the simpler geometry.
+
+\subsection{The Algebraic Geometry Lineage}
+
+The formal foundations of this picture extend through a lineage of work by Daniel Murfet and collaborators. The three papers that Furman's program-synthesis post (LessWrong, 20 January 2026) cites directly (footnote 14) are:
+
+\begin{enumerate}
+\item Murfet and Troiani, ``Elimination and Cut-Elimination in Multiplicative Linear Logic'' (arXiv:2207.10871, 2022): associates polynomial ideals to linear-logic proof structures; cut-elimination becomes Buchberger/Gr\"{o}bner-basis elimination, establishing the algebra-logic dictionary.
+\item Murfet and Troiani, ``Linear Logic and the Hilbert Scheme'' (arXiv:2502.08911, \emph{Mathematical Structures in Computer Science}, 2026): geometric semantics for shallow multiplicative exponential linear logic (MELL), where cut-equivalent proofs determine isomorphic schemes; this is the logic-to-geometry bridge, and the source of the room's ``schemes / projective'' terminology.
+\item Murfet and Troiani, ``Programs as Singularities'' (arXiv:2504.08075, 2025): the synthesis paper tying the above to SLT (Section 6.1 above).
+\end{enumerate}
+
+The foundational predecessors, not in Furman's footnote but the actual mechanism:
+
+\begin{enumerate}
+\item Clift and Murfet, ``Cofree Coalgebras and Differential Linear Logic'' (arXiv:1701.01285, 2017): the categorical semantics, modeling differential linear logic and the differential lambda calculus.
+\item Clift and Murfet, ``Derivatives of Turing Machines in Linear Logic'' (arXiv:1805.11813, 2018): computes Ehrhard-Regnier derivatives of Turing-machine encodings and uses them to synthesize Turing machines by gradient descent. This is the paper behind the claim that you can differentiate an embedded Turing machine.
+\item Clift, Murfet, and Wallbridge, ``Geometry of Program Synthesis'' (arXiv:2103.16080, 2021): the most direct statement of the picture: programs are singularities of analytic varieties, are phases of the Bayesian posterior, with a smooth relaxation of a universal Turing machine, MCMC over weights, and generalization bounds via the RLCT. The Troiani PhD thesis, ``Algebraic Geometry and Linear Logic'' (University of Melbourne, 2024, supervised by Murfet and Seiller), provides the complete mathematical foundation.
+\end{enumerate}
+
+\begin{flagbox}
+\textbf{On ``classification of singularities.''} A natural question is whether the singularities that arise in neural networks can be classified by the classical ADE / du Val / Arnold scheme. The answer is: not straightforwardly. The classical ADE classification applies to isolated hypersurface singularities in low dimension. The singularities of neural network loss landscapes are typically non-isolated (they occur along extended fibers), live in very high dimension, and have non-generic structure imposed by the network architecture. The relevant invariant for SLT is the RLCT (a birational invariant), not the topological type in the ADE sense. This is a question to bring directly to Daniel Murfet: ``Does the ADE classification have any traction on neural network singularities, or is the RLCT the appropriate coarser invariant?''
+\end{flagbox}
+
+\section{Stagewise Development: Stages are Saddles, Transitions are Leaps}
+
+\subsection{The Dynamical Picture}
+
+With the geometric foundations in place, we can now describe what SGD training actually looks like from the SLT perspective. The key result, connecting the geometry of the previous sections to the optimization dynamics of Chapter~5, is:
+
+\begin{keybox}
+\textbf{Stagewise development.} Training a neural network on structured data does not proceed smoothly. It proceeds in \emph{discrete developmental stages} separated by \emph{phase transitions}. Within each stage, the network's internal structure is relatively stable and the loss decreases slowly. At a phase transition, the LLC drops sharply, the internal structure reorganizes, and a new capability emerges.
+\end{keybox}
+
+This picture was established for transformers by Hoogland, Wang, Farrugia-Roberts, Carroll, Wei, and Murfet in ``Loss Landscape Degeneracy and Stagewise Development in Transformers'' (arXiv:2402.02364; earlier distributed as ``The Developmental Landscape of In-Context Learning''). The LLC curve (estimated via SGLD at each training checkpoint) shows slope changes at discrete times, each coinciding with an interpretable shift in the network's internal structure: the formation of attention head types, the emergence of induction circuits, the differentiation of layer roles.
+
+The connection to the optimization chapter's saddle-to-saddle dynamics (Abbe et al., arXiv:2302.11055) is precise. In Abbe et al.'s framework, training time on a function of Leap complexity $\ell$ scales as $\tilde{\Theta}(d^{\max(\ell, 2)})$, and the dynamics proceed saddle-to-saddle: the network sits near a saddle (a plateau in the loss), escapes along the lowest-Leap direction, and moves to the next saddle. Each saddle corresponds to a stage in the SLT picture, and each transition corresponds to a leap. The LLC measures the degeneracy at each saddle (the effective complexity of the program instantiated there), and it drops at each transition as a higher-degeneracy (simpler, more structured) program replaces the previous one.
+
+\textit{[Figure: An LLC training curve for a small transformer on a structured task. The horizontal axis is training step; the vertical axis is the estimated LLC. The curve shows a step function: several roughly flat stages with sharp drops between them. Each drop is labeled with the interpretive event (``induction heads form,'' ``multigram circuit emerges,'' etc.).]}
+
+\subsection{Grokking as a Phase Transition}
+
+The grokking phenomenon, first documented by Power et al.\ (2022) for modular addition, is the canonical example of a developmental stage transition. The network first memorizes the training set (a complex, low-degeneracy program: a lookup table with one entry per training example), then, after a long plateau with no improvement in training loss, suddenly generalizes (a simple, high-degeneracy program: the Fourier/trigonometric algorithm for modular arithmetic). The generalization jump coincides with the network discarding the memorization program and adopting the structured algorithm.
+
+From the SLT perspective: the memorization program sits at a singularity of low degeneracy (high LLC), because a lookup table is a complex, non-degenerate structure with few functional symmetries. The Fourier algorithm sits at a singularity of high degeneracy (low LLC), because modular addition has a rich algebraic structure that creates many parameter-space symmetries. During the plateau, the Finder (SGD) is amplifying a small signal favoring the Fourier structure, in exactly the manner described by Barak et al.\ (arXiv:2207.08799) for sparse parity. At the transition, the LLC drops as the high-degeneracy singularity is discovered.
+
+The Bayesian and dynamical phase transitions are governed by the same critical points: Chen, Lau, Mendel, Wei, and Murfet (``Dynamical versus Bayesian Phase Transitions in a Toy Model of Superposition,'' arXiv:2310.06301) show this rigorously for a superposition model, with each transition tagged by its LLC value.
+
+\subsection{Influence Dynamics and Stagewise Data Attribution}
+
+A natural follow-up question: which training examples drive each developmental transition? If stages are separated by phase transitions, the data influence (the effect of each training example on the learned function) should not be static; it should spike at the transitions.
+
+This is confirmed by Lee, Smith, Adam, and Hoogland in ``Influence Dynamics and Stagewise Data Attribution'' (arXiv:2510.12071, 2025). Data influence is \emph{not} static: influence signs flip and amplitude peaks occur at the phase transitions in the LLC curve. Different subsets of the training data drive different stages. This connects the geometric (LLC) picture to the data-attribution literature and has practical implications: the training examples most responsible for a capability jump can, in principle, be identified by monitoring influence dynamics around the corresponding LLC drop.
+
+\section{The Full Picture: SLT and the Spine Metaphor}
+
+\subsection{Recapitulating the Chain}
+
+Let us now walk the full chain from start to finish and attach the spine metaphor at each step.
+
+\textbf{Step 1: The parameter-function map is non-injective.} The map $\pmap: \R^d \to \mathcal{F}$ has large fibers. The loss function is constant on each fiber. The valley floor is not a point but an extended variety. \emph{Generalization lives in the shape of the valley floor.}
+
+\textbf{Step 2: The FIM is degenerate.} The FIM's null space is tangent to the fibers. The nonzero eigenvectors span the functionally sensitive directions, the candidate building blocks. But the FIM only sees the quadratic geometry; at a singularity the quadratic term vanishes.
+
+\textbf{Step 3: The NTK-FIM duality.} The nonzero spectrum of $\fisher \approx J^\top J$ equals the nonzero spectrum of $\ntk = J J^\top$. The same modes govern both parameter-space curvature and gradient-flow dynamics. In the feature-learning (non-lazy) regime these modes evolve during training and track the emergence of functional structure.
+
+\textbf{Step 4: The quadratic picture stops at the singularity.} BIC and Laplace assume a full-rank FIM; neural networks violate this structurally. The correct asymptotic expansion of the log marginal likelihood replaces $d/2$ with the RLCT $\rlct$, a birational invariant of the singularity computed via resolution of singularities (Watanabe 2009).
+
+\textbf{Step 5: The LLC is the local, estimable RLCT.} At each training checkpoint, the LLC measures the degeneracy of the local valley floor. It reduces to $\mathrm{rank}(\fisher)/2$ in the regular regime and departs from it at singularities, measuring higher-order degeneracy that eigenvalue counting cannot see. Simpler programs have lower LLC (wider, flatter valley floors). The LLC is estimated via SGLD using the \texttt{devinterp} library (Furman-Lau-Murfet, arXiv:2402.03698, 2024).
+
+\textbf{Step 6: The refined LLC tracks sub-circuits.} The wrLLC and drLLC (Wang et al., ICLR 2025) restrict the LLC to subsets of weights and data, mapping which components respond to which structures. This is the geometric language of mechanistic interpretability.
+
+\textbf{Step 7: Training is stagewise development.} The LLC curve over training checkpoints shows a step function: flat stages separated by sharp drops. Each drop is a phase transition in which the Finder discovers a new singularity of higher degeneracy (simpler program). Grokking is the canonical example. The transitions correspond to leaps in the Abbe et al.\ leap-complexity framework.
+
+\textbf{Step 8: Programs are singularities.} Two algorithms realizing the same function sit at singularities of different geometry (Murfet-Troiani 2025). The Bayesian posterior discriminates them by their RLCTs; the simpler algorithm is preferred. The ``program'' the network has learned is identified with the geometry of the parameter-function map near its current position, not the function it computes.
+
+\subsection{The Safety Implication}
+
+The Holder's question (will the found solution generalize?) is not the only question the SLT framework answers. There is a deeper question relevant to AI safety: \emph{which program was learned, and does it generalize for the right reasons?} A network can compute the correct function on the training distribution while instantiating an internal algorithm that will fail catastrophically under distribution shift or under optimization pressure applied by an adversary (misalignment). The LLC and programs-as-singularities framework gives the first formal language in which to ask this question.
+
+If a narrow fine-tuning procedure (as in emergent misalignment) swaps the internal program while leaving the training-set function unchanged, the LLC of the new program differs from the LLC of the original. The swap is invisible to any loss-based diagnostic but visible in principle to SGLD-based LLC estimation. This is why ``which program was learned'' is not an academic question: it is the safety object.
+
+\begin{anglebox}
+\textbf{The safety move.} Two models with identical training-set performance can sit at singularities of radically different geometry: one at a high-degeneracy singularity (simple, generalizable, aligned program) and one at a low-degeneracy singularity (complex, brittle, potentially misaligned program). The LLC distinguishes them. Loss-based evaluation does not.
+\end{anglebox}
+
+\section{Open Questions and the Road Ahead}
+
+\begin{flagbox}
+\textbf{What remains unsettled.} Furman's own caveats, from the program-synthesis post, are worth stating directly. Evidence for the full programs-as-singularities picture is mostly from toy and sparse settings. Most real trained networks look ``messy'' under current SLT tools, and it is not yet clear whether this reflects a genuine absence of clean singularity structure or a mismatch between current tools and the relevant geometric invariants. The core questions remain open: (1) Why does SGD find simple programs? (The path-adjacency hypothesis: simpler programs lie along routes to complex ones.) (2) Why is the search fast? (3) What is the precise formal definition of ``program'' that best captures modular, cross-task algorithmic structure? Parity problems demonstrate that the most compressed solution is not always findable, so findability matters as much as the implicit prior.
+\end{flagbox}
+
+The three questions for the Daniel Murfet lecture, distilled from the discussion:
+
+\begin{enumerate}
+\item Does the ADE / Arnold classification of singularities have traction on neural network loss landscapes, or is the RLCT the appropriate coarser invariant?
+\item In practice, how do you distinguish ``the network is messy because there is no clean program structure'' from ``the network is messy because current SLT tools have insufficient resolution''?
+\item Can LLC / developmental-interpretability observables be used to monitor an automated research agent's internal phase transitions, providing a safety-relevant readout of which program the agent has instantiated?
+\end{enumerate}
+
+\section{Payoff: A Problem You Could Not Solve at the Chapter's Start}
+
+At the chapter's opening, you could not answer: why does a network that fits random labels (demonstrating sufficient capacity to memorize anything) generalize on real labels, and how can a Bayesian framework prefer the generalizing solution if both solutions fit the training data equally well?
+
+Now you can. The memorizing solution (a lookup table) sits at a singularity of low degeneracy: the parameter volume within distance $\epsilon$ of the memorizing solution's fiber grows slowly (high LLC). The generalizing solution (a structured algorithm) sits at a singularity of high degeneracy: the volume grows rapidly (low LLC). The Bayesian posterior assigns probability proportional to volume. So the posterior massively favors the generalizing solution, not because the loss distinguishes them (it does not, both have zero training loss), but because the \emph{shape of the valley floor} distinguishes them. The memorizing solution's valley is a narrow, knife-edge ridge. The generalizing solution's valley is a wide, flat floor. The Holder lives in the shape, not the depth, of that floor.
+
+This is the whole book in one sentence: \emph{generalization lives in the shape of the valley floor, not its lowest point.}
+
+\bigskip
+
+\noindent\textbf{Primary sources cited in this chapter.}
+
+\smallskip
+\noindent Watanabe, S.\ (2009). \textit{Algebraic Geometry and Statistical Learning Theory}. Cambridge University Press.
+
+\noindent Amari, S.-I.\ (1998). Natural gradient works efficiently in learning. \textit{Neural Computation}, 10(2), 251-276.
+
+\noindent Karakida, R., Akaho, S., \& Amari, S.-I.\ (2019). Universal statistics of Fisher information in deep neural networks. \textit{AISTATS 2019}, arXiv:1806.01316.
+
+\noindent Pennington, J., \& Worah, P.\ (2018). The spectrum of the Fisher information matrix of a single-hidden-layer neural network. \textit{NeurIPS 2018}.
+
+\noindent Jacot, A., Gabriel, F., \& Hongler, C.\ (2018). Neural tangent kernel: Convergence and generalization in neural networks. \textit{NeurIPS 2018}, arXiv:1806.07572.
+
+\noindent Takeuchi, D., et al.\ (2025). ArXiv:2507.18555.
+
+\noindent Yang, G., \& Hu, E.\ J.\ (2021). Feature learning in infinite-width neural networks. \textit{ICML 2021}, arXiv:2011.14522.
+
+\noindent Murfet, D., et al.\ (2021). Deep learning is singular, and that's good. ArXiv:2010.11560.
+
+\noindent Lau, E., Furman, Z., Wang, R., Murfet, D., \& Wei, S.\ (2024). The local learning coefficient: A singularity-aware complexity measure. \textit{AISTATS 2024}, arXiv:2308.12108.
+
+\noindent Furman, Z., \& Lau, E.\ (2024). Estimating the local learning coefficient at scale. ArXiv:2402.03698.
+
+\noindent Chen, G., \& Murfet, D.\ (2025). Modes of sequence models and learning coefficients. ArXiv:2504.18048.
+
+\noindent Wang, G., Hoogland, J., van Wingerden, S., Furman, Z., \& Murfet, D.\ (2024). Differentiation and specialization of attention heads via the refined local learning coefficient. ArXiv:2410.02984.
+
+\section{A worked example you can hold in your head}
+The whole apparatus of this chapter, degeneracy, the failure of the Hessian, the
+real log canonical threshold, can be seen in a model with exactly two parameters
+and a loss you can plot on a napkin. Take
+\[
+  \loss(\theta_1,\theta_2) \;=\; \theta_1^{\,2}\,\theta_2^{\,2}.
+\]
+Where is the loss zero? Not at a single point. It is zero whenever
+$\theta_1 = 0$ \emph{or} $\theta_2 = 0$, that is, along \emph{both} coordinate
+axes. The set of minima is a cross, not a dot (Figure~\ref{fig:cross}). This is
+the flat valley floor of the spine metaphor, made concrete: a one-dimensional
+continuum of parameter settings that all fit perfectly.
+
+\begin{figure}[h]\centering
+\begin{tikzpicture}[scale=1.25]
+  \definecolor{cv}{HTML}{18BCF1}\definecolor{nv}{HTML}{0D1651}
+  \clip (-2.1,-2.1) rectangle (2.1,2.1);
+  % loss contours theta1^2 theta2^2 = c  i.e. |theta1 theta2| = sqrt(c): hyperbolae
+  \foreach \k in {0.3, 0.8, 1.5} {
+    \draw[nv!45!white, thin, domain=0.16:2.05, samples=60] plot (\x,{\k/\x});
+    \draw[nv!45!white, thin, domain=0.16:2.05, samples=60] plot (-\x,{\k/\x});
+    \draw[nv!45!white, thin, domain=0.16:2.05, samples=60] plot (\x,{-\k/\x});
+    \draw[nv!45!white, thin, domain=0.16:2.05, samples=60] plot (-\x,{-\k/\x});
+  }
+  % the minimum set: the two axes
+  \draw[cv, line width=2.4pt] (-2.05,0)--(2.05,0);
+  \draw[cv, line width=2.4pt] (0,-2.05)--(0,2.05);
+  \fill[nv] (0,0) circle (1.6pt);
+  \node[font=\scriptsize, nv, fill=white, inner sep=1pt] at (1.5,1.45) {$\loss=\theta_1^2\theta_2^2$};
+\end{tikzpicture}
+\caption{The simplest singular model. Thin curves are loss contours
+($|\theta_1\theta_2|$ constant); the thick segments are the minimum set, the union
+of the two axes. At a regular minimum the loss looks like a bowl and the minimum
+is a point; here it is a cross, and the origin (dot) is the most degenerate point
+of all, where the loss vanishes to fourth order in every direction.}
+\label{fig:cross}
+\end{figure}
+
+\paragraph{The Hessian sees nothing.} Compute the Fisher/Hessian curvature at the
+origin: every second derivative of $\theta_1^2\theta_2^2$ vanishes there. The
+quadratic picture reports a completely flat point and tells you nothing about the
+local geometry, exactly the failure that motivates singular learning theory. The
+content is in the higher-order structure, which is what the RLCT measures.
+
+\paragraph{The RLCT, computed.} For a normal-crossing loss
+$\loss = \theta_1^{2k_1}\theta_2^{2k_2}$ the learning coefficient is
+$\rlct = \min\!\big(\tfrac{1}{2k_1}, \tfrac{1}{2k_2}\big)$ with multiplicity equal
+to the number of coordinates achieving that minimum. Here $k_1=k_2=1$, so
+\[
+  \rlct = \tfrac{1}{2}, \qquad m = 2.
+\]
+Contrast a \emph{regular} two-parameter model, a clean quadratic bowl, for which
+$\rlct = d/2 = 1$. The singular model has the \emph{smaller} learning
+coefficient. That is the whole point: degeneracy lowers the effective number of
+parameters, the volume of near-optimal settings is larger, and a Bayesian
+posterior (or, empirically, stochastic gradient descent) is drawn toward such
+simple, high-degeneracy solutions. The shape of the valley floor, quantified by
+$\rlct$, is what selects the solutions that generalise.
+
+% === Bridge to Chapter 13 (geometry <-> dynamics) ===
+\section{Two Views of the Same Network: Geometry and Dynamics}
+
+It is worth pausing on a network that this book has now examined twice, from two
+different directions. The optimisation chapter studied the deep linear network as
+a system in motion: gradient flow on the balanced manifold, the neural tangent
+kernel as a state-dependent preconditioner, and the rich-regime singular values
+climbing a staircase of low-rank saddles one mode at a time (see
+Figure~\ref{fig:dln-rich}). The present chapter has studied the same network at
+rest: the geometry of its minima, the rank-deficiency of its Fisher information,
+and the learning coefficient $\rlct$ that measures the effective dimension of the
+valley floor.
+
+These are not two unrelated facts about a toy model; they are the same fact seen
+from two sides. The degenerate directions that make the parameter-function map
+singular, the gauge orbits along which the end-to-end matrix $W$ is unchanged, are
+exactly the flat directions along which gradient flow neither gains nor loses, and
+the conserved balancedness is the quantity that pins the trajectory to one leaf of
+that foliation. The low-rank solutions that the dynamics visit first, because the
+largest singular values switch on earliest, are precisely the high-degeneracy,
+low-$\rlct$ regions that the free energy $F_n \approx n L_n + \rlct \log n$ rewards.
+The geometry says where the simple solutions are; the dynamics say that gradient
+descent reaches them first and lingers there longest. A book titled \emph{The
+Geometry of Generalization} could ask for no cleaner illustration: the shape of the
+loss landscape and the path taken across it are two descriptions of a single
+preference for simple, degenerate, well-generalising functions.

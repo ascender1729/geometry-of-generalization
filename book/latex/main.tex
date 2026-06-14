@@ -1,0 +1,96 @@
+% ============================================================
+%  THE GEOMETRY OF GENERALIZATION
+%  A Working Companion to the Mysteries of Deep Learning
+%  and the Foundations of AI Safety
+%  Pavan Kumar Dubasi
+%  Build: pdflatex main ; pdflatex main
+% ============================================================
+\documentclass[11pt,oneside]{book}
+\input{preamble}
+
+\begin{document}
+
+% --- designed cover (compiled separately from cover/cover_book.tex) ---
+\includepdf[pages=1]{../cover/cover_book.pdf}
+
+\begin{titlepage}
+\thispagestyle{empty}
+\centering
+\vspace*{1.0cm}
+{\scshape\large Pavan Kumar Dubasi\par}
+\vspace{1.4cm}
+
+% --- cover motif: a loss landscape whose flat valley floor is the book's thesis ---
+\begin{tikzpicture}[scale=1.0]
+  \definecolor{cv}{HTML}{18BCF1}\definecolor{nv}{HTML}{0D1651}
+  % organic, fully-closed contours flattening into a degenerate valley floor
+  \foreach \rx/\ry/\o/\ph in {3.40/1.45/18/12, 2.86/1.22/30/70, 2.36/0.98/43/135,
+      1.88/0.74/56/205, 1.42/0.50/70/265, 1.00/0.28/82/325, 0.62/0.12/93/35} {
+    \pgfmathsetmacro{\amp}{0.016*\rx}
+    \draw[cv!\o!white, line width=0.7pt]
+      plot[domain=0:360, samples=140, smooth cycle, variable=\t]
+      ({(\rx + \amp*sin(4*\t+\ph))*cos(\t)}, {(\ry + \amp*sin(5*\t+\ph))*sin(\t)});
+  }
+  % the flat valley floor (the thesis: generalization lives in the SHAPE of the floor)
+  \draw[cv!50!white, line width=2.6pt, opacity=0.5] (-0.50,0) -- (0.50,0);
+  \draw[nv, line width=1.1pt] (-0.48,0) -- (0.48,0);
+  % a descent path: starts on the outer contour, lands on the floor
+  \draw[nv!70!cv, line width=0.7pt, -{Stealth[length=4pt]}]
+    (2.75,0.86) .. controls (1.7,0.78) and (0.95,0.32) .. (0.40,0.03);
+\end{tikzpicture}
+
+\vspace{1.2cm}
+{\Huge\bfseries The Geometry of Generalization\par}
+\vspace{0.7cm}
+{\color{cyanvt}\rule{0.42\linewidth}{1.1pt}}\par
+\vspace{0.55cm}
+{\Large\itshape Why Deep Learning Works\par}
+\vfill
+{\large Notation, prerequisites, and the modern theory of why deep learning
+works: approximation, generalization, optimization, program synthesis, and
+singular learning theory, with the empirical phenomena and their bearing on AI
+safety.\par}
+\vspace{1.0cm}
+{\small Working manuscript, first draft. Primary sources are cited in the text
+and catalogued in the Bibliography.\par}
+\end{titlepage}
+
+\frontmatter
+\input{chapters/00_preface}
+\input{chapters/00a_howtoread}
+\tableofcontents
+\input{chapters/01_notation}
+\input{chapters/02_terminology}
+\input{chapters/03_prerequisites}
+\input{chapters/04_roadmap}
+
+\mainmatter
+\input{chapters/09_prologue}
+
+\part{The Mysteries of Deep Learning}
+\input{chapters/10_three_mysteries}
+\input{chapters/11_approximation}
+\input{chapters/12_generalization}
+\input{chapters/13_optimization}
+
+\part{Program Synthesis and Singular Learning Theory}
+\input{chapters/20_program_synthesis}
+\input{chapters/21_singular_learning_theory}
+\input{chapters/22_programs_as_singularities}
+
+\part{Empirical Phenomena}
+\input{chapters/30_representational_alignment}
+\input{chapters/31_in_context_learning}
+
+\part{Foundations of AI Safety}
+\input{chapters/40_alignment_problem}
+
+\appendix
+\part{Appendices}
+\input{chapters/A_bibliography}
+\input{chapters/B_worked_problems}
+\input{chapters/D_implementations}
+\input{chapters/C_provenance}
+
+\backmatter
+\end{document}

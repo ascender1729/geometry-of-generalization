@@ -1,0 +1,64 @@
+% Publishable A4 full-bleed book cover (210 x 297 mm). Compile with XELATEX.
+% Final approved design: organic CLOSED contours flattening into a singular
+% (degenerate) valley floor, descent path landing on the floor, fitted title.
+\documentclass[11pt]{article}
+\usepackage[a4paper, margin=0pt]{geometry}
+\usepackage{tikz}
+\usetikzlibrary{decorations.pathmorphing, arrows.meta, calc}
+\usepackage{fontspec}
+\newfontfamily\TitleFont{Segoe UI}[Path=C:/Windows/Fonts/, UprightFont=segoeuib.ttf, LetterSpace=3.5]
+\newfontfamily\SubFont{Cambria}[Path=C:/Windows/Fonts/, UprightFont=cambria.ttc, ItalicFont=cambriai.ttf]
+\newfontfamily\MetaFont{Segoe UI}[Path=C:/Windows/Fonts/, UprightFont=segoeui.ttf, LetterSpace=6.0]
+\pagestyle{empty}
+\begin{document}
+\begin{tikzpicture}[remember picture, overlay]
+  \definecolor{nv}{HTML}{0D1651}
+  \definecolor{nvd}{HTML}{05081F}
+  \definecolor{cv}{HTML}{18BCF1}
+
+  % background: navy field with soft radial glow at the motif
+  \fill[nvd] (current page.south west) rectangle (current page.north east);
+  \coordinate (M) at ($(current page.north)!0.36!(current page.south)$);
+  \shade[inner color=nv, outer color=nvd] (M) circle (14cm);
+
+  % thin cyan frame
+  \draw[cv!60!nv, line width=0.9pt]
+    ($(current page.south west)+(0.7,0.7)$) rectangle
+    ($(current page.north east)+(-0.7,-0.7)$);
+
+  % author, top
+  \node[anchor=north, text=cv!70!white]
+    at ($(current page.north)+(0,-1.6)$)
+    {\MetaFont\fontsize{12}{15}\selectfont PAVAN KUMAR DUBASI};
+
+  \begin{scope}[shift={(M)}]
+    \foreach \g/\op in {2.2/9, 1.5/12, 0.95/17, 0.5/24} {
+      \fill[cv, opacity=\op/100] (0,0) circle (\g cm);
+    }
+    % organic, fully-closed contours flattening into a degenerate valley floor
+    \foreach \rx/\ry/\o/\ph in {7.6/3.30/14/12, 6.55/2.86/20/70, 5.55/2.40/28/135,
+        4.62/1.92/37/205, 3.75/1.46/47/265, 2.94/1.04/58/325, 2.18/0.66/70/35,
+        1.52/0.36/82/105, 0.97/0.16/93/175} {
+      \pgfmathsetmacro{\amp}{0.016*\rx}
+      \draw[cv!\o!nv, line width=0.75pt]
+        plot[domain=0:360, samples=150, smooth cycle, variable=\t]
+        ({(\rx + \amp*sin(4*\t+\ph))*cos(\t)}, {(\ry + \amp*sin(5*\t+\ph))*sin(\t)});
+    }
+    % the extended valley floor (the singular set of minima)
+    \draw[cv, line width=3.8pt, opacity=0.38] (-0.78,0) -- (0.78,0);
+    \draw[white, line width=1.5pt] (-0.76,0) -- (0.76,0);
+    % descent path: starts on the outer contour, lands on the floor
+    \draw[white!75!cv, line width=1.0pt, -{Stealth[length=5.5pt]}]
+      (6.2,1.95) .. controls (3.6,1.75) and (1.7,0.65) .. (0.64,0.05);
+  \end{scope}
+
+  % title block, lower third
+  \node[anchor=center, text=white] (ttl)
+    at ($(current page.south)!0.27!(current page.north)$)
+    {\resizebox{16.2cm}{!}{\TitleFont THE GEOMETRY OF GENERALIZATION}};
+  \draw[cv, line width=1.3pt]
+    ($(ttl.south)+(-4.6,-0.40)$) -- ($(ttl.south)+(4.6,-0.40)$);
+  \node[anchor=north, text=cv!88!white] (sub) at ($(ttl.south)+(0,-0.72)$)
+    {\SubFont\itshape\fontsize{20}{24}\selectfont Why Deep Learning Works};
+\end{tikzpicture}%
+\end{document}

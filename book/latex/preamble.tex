@@ -1,0 +1,108 @@
+% ==== Iliad Intensive 2026 - Learning Record (book) : preamble ====
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=1in]{geometry}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{bm}
+\usepackage{graphicx}
+\usepackage{pdfpages}
+\usepackage{tikz}
+\usetikzlibrary{decorations.pathmorphing,arrows.meta,calc}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage[most]{tcolorbox}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{listings}
+\usepackage{csquotes}
+\usepackage[hidelinks,breaklinks=true]{hyperref}
+\hypersetup{colorlinks=true,linkcolor=navyblue,citecolor=navyblue,urlcolor=teal!70!black,
+  pdftitle={The Iliad Intensive 2026 - A Complete Learning Record},
+  pdfauthor={Pavan Kumar Dubasi}}
+
+\definecolor{navyblue}{HTML}{0D1651}
+\definecolor{cyanvt}{HTML}{18BCF1}
+
+% theorem environments
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}[chapter]
+\newtheorem{example}{Example}[chapter]
+\newtheorem{remark}{Remark}[chapter]
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}[chapter]
+\newtheorem{lemma}{Lemma}[chapter]
+\newtheorem{proposition}{Proposition}[chapter]
+
+% callout boxes
+\newtcolorbox{keybox}[1][]{colback=cyanvt!6,colframe=navyblue,fonttitle=\bfseries,
+  title={#1},breakable,boxrule=0.6pt,arc=2pt,left=4pt,right=4pt,top=3pt,bottom=3pt}
+\newtcolorbox{anglebox}[1][Your angle]{colback=yellow!8,colframe=orange!70!black,fonttitle=\bfseries,
+  title={#1},breakable,boxrule=0.6pt,arc=2pt}
+\newtcolorbox{quotebox}{colback=gray!6,colframe=gray!50,breakable,boxrule=0.5pt,arc=1pt}
+\newtcolorbox{flagbox}[1][Caveat]{colback=red!5,colframe=red!60!black,fonttitle=\bfseries,
+  title={#1},breakable,boxrule=0.6pt,arc=2pt}
+
+% headers
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[LE]{\small\leftmark}
+\fancyhead[RO]{\small\rightmark}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+% common math shorthands used throughout (DL theory / SLT notation)
+% shorthands wrapped in \ensuremath so they typeset in text OR math mode
+\newcommand{\R}{\ensuremath{\mathbb{R}}}
+\newcommand{\Z}{\ensuremath{\mathbb{Z}}}
+\newcommand{\C}{\ensuremath{\mathbb{C}}}
+\newcommand{\N}{\ensuremath{\mathbb{N}}}
+\newcommand{\Q}{\ensuremath{\mathbb{Q}}}
+\newcommand{\E}{\ensuremath{\mathbb{E}}}
+\newcommand{\Prob}{\ensuremath{\mathbb{P}}}
+\newcommand{\loss}{\ensuremath{\mathcal{L}}}
+\newcommand{\params}{\ensuremath{\theta}}
+\newcommand{\pmap}{\ensuremath{f}}                 % parameter-function map
+\newcommand{\fisher}{\ensuremath{\mathcal{I}}}     % Fisher information matrix
+\newcommand{\rlct}{\ensuremath{\lambda}}           % RLCT / learning coefficient
+\newcommand{\llc}{\ensuremath{\hat{\lambda}}}      % local learning coefficient (estimate)
+\newcommand{\ntk}{\ensuremath{\Theta}}             % neural tangent kernel
+\newcommand{\jac}{\ensuremath{J}}                  % Jacobian
+\newcommand{\kolm}{\ensuremath{K}}                 % Kolmogorov complexity
+\DeclareMathOperator{\rank}{rank}
+\DeclareMathOperator{\tr}{tr}
+\DeclareMathOperator{\diag}{diag}
+
+% --- code listing design: cyan accent bar, brand syntax colours, subtle numbers ---
+\definecolor{codebg}{HTML}{F4FAFD}      % faint cyan-tinted paper
+\definecolor{codecomment}{HTML}{5B7A8A} % muted blue-grey
+\definecolor{codestring}{HTML}{0E7A6F}  % deep teal
+\definecolor{codenum}{HTML}{9AB3C0}     % pale numbers
+\lstdefinestyle{bookpy}{
+  language=Python,
+  basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\color{navyblue}\bfseries,
+  stringstyle=\color{codestring},
+  commentstyle=\color{codecomment}\itshape,
+  emph={np,numpy,rng,scipy},emphstyle=\color{cyanvt!60!navyblue},
+  numbers=left,numberstyle=\tiny\color{codenum},numbersep=9pt,
+  frame=leftline,framerule=2.2pt,rulecolor=\color{cyanvt},
+  backgroundcolor=\color{codebg},
+  xleftmargin=18pt,framexleftmargin=16pt,
+  breaklines=true,breakatwhitespace=true,
+  columns=fullflexible,keepspaces=true,showstringspaces=false,
+  aboveskip=11pt,belowskip=11pt}
+\lstdefinestyle{bookout}{
+  basicstyle=\ttfamily\footnotesize\color{navyblue!85!black},
+  frame=leftline,framerule=2.2pt,rulecolor=\color{gray!45},
+  backgroundcolor=\color{gray!7},
+  xleftmargin=18pt,framexleftmargin=16pt,
+  numbers=none,breaklines=true,columns=fullflexible,keepspaces=true,
+  aboveskip=9pt,belowskip=11pt}
+\lstset{style=bookpy}

@@ -1,0 +1,69 @@
+\chapter*{How to Read This Book}
+\addcontentsline{toc}{chapter}{How to Read This Book}
+
+This book makes you a promise, and asks one thing in return.
+
+\begin{keybox}[The contract]
+\textbf{There is real mathematics here, and it is the point.} But every equation
+is derived for intuition, not ceremony; no measure theory is assumed; and
+\textbf{the main narrative is complete if you skip every boxed derivation.}
+Boxes are detours for the reader who wants the machinery. Skip them freely on a
+first pass and the story still lands.
+\end{keybox}
+
+So there are two ways to read, and both are correct.
+
+\begin{itemize}
+\item \textbf{The narrative read.} Follow the prose and the pictures, skip the
+boxes, and you will come away understanding \emph{why} deep learning works, the ideas, the arguments, and what is and is not known, without grinding
+through a single proof.
+\item \textbf{The working read.} Step into the boxes, do the exercises in the
+final appendix, run the companion notebooks, and you will be able to
+\emph{compute} the objects we discuss, a Fisher matrix, a learning
+coefficient, a depth-separation bound, not just talk about them.
+\end{itemize}
+
+\paragraph{What you need.} Comfort with undergraduate linear algebra, calculus,
+and probability, and the experience of having trained a neural network at least
+once. That is all. Chapter~\ref{ch:prereq} says precisely what to brush up on and
+where; Chapter~\ref{ch:terms} defines every term in plain language \emph{before}
+it is used formally; and the notation is fixed in Chapter~\ref{ch:notation} but
+re-glossed at first use, so you never have to memorise a symbol table.
+
+\paragraph{The spine.} One image runs through the whole book: the
+\emph{loss landscape}, the terrain a network descends as it learns. The book's
+single thesis is that
+\begin{quotebox}
+\centering\itshape
+generalization lives in the \emph{shape} of the valley floor, not in its lowest point.
+\end{quotebox}
+Everything else, approximation, optimization, singular learning theory, the
+local learning coefficient, programs-as-singularities, is an instrument for
+measuring that shape. If you remember one sentence, remember that one.
+
+\begin{figure}[h]\centering
+\begin{tikzpicture}[scale=0.95]
+  \definecolor{cv}{HTML}{18BCF1}\definecolor{nv}{HTML}{0D1651}
+  \begin{scope}[xshift=-3.6cm]
+    \draw[->,gray] (-1.7,0)--(1.7,0) node[right]{\scriptsize$\theta$};
+    \draw[->,gray] (0,-0.2)--(0,2.3) node[above]{\scriptsize loss};
+    \draw[nv,thick,domain=-1.3:1.3,samples=60] plot (\x,{1.15*\x*\x});
+    \fill[cv] (0,0) circle (1.7pt);
+    \node[font=\scriptsize,nv] at (0,-0.6) {a single minimum};
+  \end{scope}
+  \begin{scope}[xshift=3.6cm]
+    \draw[->,gray] (-1.7,0)--(1.7,0) node[right]{\scriptsize$\theta$};
+    \draw[->,gray] (0,-0.2)--(0,2.3) node[above]{\scriptsize loss};
+    \draw[nv,thick] (-1.35,2.0) .. controls (-0.9,0.06) .. (-0.6,0) -- (0.6,0)
+                    .. controls (0.9,0.06) .. (1.35,2.0);
+    \draw[cv,line width=2.2pt] (-0.6,0)--(0.6,0);
+    \node[font=\scriptsize,nv] at (0,-0.6) {a valley of minima};
+  \end{scope}
+\end{tikzpicture}
+\caption{The classical picture (left): a single sharp minimum, the world of textbook
+statistics. The singular picture (right): a flat valley floor, a continuum of
+parameter settings that all give the same loss. The thesis of this book is that
+generalization is governed by the shape of that floor, the highlighted segment,
+not by the altitude of the lowest point.}
+\label{fig:valley}
+\end{figure}

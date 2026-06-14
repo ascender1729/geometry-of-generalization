@@ -1,0 +1,46 @@
+\chapter{Notation and Conventions}
+\label{ch:notation}
+We collect the notation used throughout. The conventions are standard in
+statistical learning theory and singular learning theory; where two communities
+clash, the choice is stated.
+
+\section{Sets, spaces, and maps}
+\begin{description}[leftmargin=2.2em,style=nextline]
+\item[$\R,\ \Z,\ \R^d$] the reals, integers, and $d$-dimensional Euclidean space.
+\item[$\params \in W \subseteq \R^d$] a parameter (weight) vector; $W$ the parameter space; $d$ the number of parameters.
+\item[$x \in \mathcal{X},\ y \in \mathcal{Y}$] an input and a label/target.
+\item[$\pmap_\params : \mathcal{X} \to \mathcal{Y}$] the function computed by the network at parameter $\params$.
+\item[$F : W \to \mathcal{F},\quad \params \mapsto \pmap_\params$] the \emph{parameter-function map}; $\mathcal{F}$ the realizable function space. $F$ is generically \emph{non-injective}: many $\params$ give the same $\pmap_\params$.
+\end{description}
+
+\section{Learning}
+\begin{description}[leftmargin=2.2em,style=nextline]
+\item[$\loss(\params)$] the (population or empirical) loss; $\nabla\loss$ its gradient, $\nabla^2\loss$ its Hessian.
+\item[$n$] the number of training examples.
+\item[SGD] stochastic gradient descent: $\params_{t+1} = \params_t - \eta\,\widehat{\nabla\loss}(\params_t)$, with $\eta$ the learning rate and $\widehat{\nabla\loss}$ a mini-batch estimate.
+\item[$\jac = \partial \pmap_\params/\partial\params$] the Jacobian of the network output with respect to the parameters.
+\end{description}
+
+\section{Geometry and complexity}
+\begin{description}[leftmargin=2.2em,style=nextline]
+\item[$\fisher(\params)$] the Fisher information matrix, $\fisher = \E\!\big[(\nabla\log p_\params)(\nabla\log p_\params)^\top\big]$; equivalently the Gauss-Newton matrix $\E_x[\jac^\top H_{\mathrm{out}}\jac]$, the pullback of the output-space metric. For neural networks $\fisher$ is typically \emph{rank-deficient}; its null space is the set of function-preserving parameter directions.
+\item[$\ntk = \jac\jac^\top$] the neural tangent kernel (a Gram matrix in function/sample space); it shares its nonzero spectrum with $\fisher \sim \jac^\top\jac$.
+\item[$\rlct$] the real log canonical threshold (RLCT), a.k.a. The \emph{learning coefficient}: Watanabe's degeneracy-aware effective parameter count. For a regular model $\rlct = d/2$; for a singular model $\rlct \le d/2$.
+\item[$\llc$] the (estimated) \emph{local} learning coefficient (LLC), a local version of $\rlct$ around a parameter $\params^\ast$, estimated by SGLD (the \texttt{devinterp} library).
+\item[$\kolm(\cdot)$] Kolmogorov complexity: the length of the shortest program outputting its argument.
+\item[VC, $\mathfrak{R}$] the Vapnik-Chervonenkis dimension and Rademacher complexity (class-only capacity measures).
+\end{description}
+
+\section{Asymptotics}
+We write $O(\cdot),\ \Omega(\cdot),\ \Theta(\cdot)$ for the usual asymptotic
+bounds and $\tilde{\Theta}(\cdot)$ when polylogarithmic factors are suppressed.
+``Poly'' and ``super-poly'' abbreviate polynomial and super-polynomial in the
+stated parameter (usually the input dimension $n$).
+
+\begin{keybox}[Reading the central object]
+Almost every chapter returns to the parameter-function map $F$ and its
+degeneracies. Approximation asks whether the target lies in $\operatorname{im}F$;
+generalization asks which preimage SGD selects; optimization asks whether that
+preimage is reachable, and how fast. SLT is the study of the geometry of the
+fibers $F^{-1}(\pmap)$.
+\end{keybox}

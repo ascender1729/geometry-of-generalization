@@ -1,0 +1,181 @@
+\chapter{Approximation and Depth}
+
+\section{The Question Behind the Question}
+
+Here is the confusion that stops almost every learner the first time they encounter deep learning theory. Someone asks: why can a neural network represent the right answer at all? And the reply comes back: the Universal Approximation Theorem. A one-hidden-layer network can approximate any continuous function to arbitrary accuracy. Problem solved.
+
+Except it is not solved. It is barely a beginning. The Universal Approximation Theorem (UAT) is one of the most-cited and most-misapplied results in machine learning, and understanding precisely why it explains nothing is the key to understanding what actually does explain deep learning's success. Once you see why the UAT is silent on the real question, the real question becomes visible: what is special about the functions that deep learning faces in practice? And the answer to that question, compositional, hierarchically local structure, directly motivates why depth matters at all, and what depth separation theorems actually claim.
+
+This chapter works through those three steps in order. We will also be careful about a fourth point that bridges to the next chapter: even when a network can represent a function, that is no guarantee that gradient descent will ever find it. Expressivity and learnability are different things.
+
+\begin{keybox}{The three steps of this chapter}
+\begin{enumerate}
+    \item The UAT is an existence statement with no resource bound. Made quantitative, the cost is exponential in input dimension.
+    \item Real targets escape the curse of dimensionality because they are compositional and hierarchically local.
+    \item Depth separation results show concretely that deep networks can cash in that structure; a provably hard function for shallow networks is easy for deep ones.
+    \item Expressivity is not learnability: the bridge to the optimization mystery.
+\end{enumerate}
+\end{keybox}
+
+\section{What the Universal Approximation Theorem Actually Says}
+
+\subsection{The theorem, stated honestly}
+
+The UAT (Cybenko 1989; Hornik, Stinchcombe, and White 1991; Leshno, Lin, Pinkus, and Schocken 1993) says, in modern form: a single-hidden-layer network with a non-polynomial activation function is a dense subset of the continuous functions on any compact domain, in the sup-norm topology. Equivalently: for any continuous target $f : [0,1]^n \to \R$, any tolerance $\varepsilon > 0$, and any non-polynomial activation $\sigma$, there exists a one-hidden-layer network $\hat{f}$ such that $\sup_x |f(x) - \hat{f}(x)| < \varepsilon$.
+
+The result holds for ReLU, sigmoid, tanh, and essentially any activation you would use in practice. Near the origin, tanh behaves approximately linearly; ReLU has a non-smooth kink. The precise activation shape does not matter for the universality claim, any non-polynomial will do (Leshno et al.\ 1993). The theorem is about the class of networks, not about any particular network or any particular training procedure.
+
+\subsection{Three reasons this is not an explanation}
+
+\begin{enumerate}
+
+\item \textbf{No resource bound.} The theorem is a pure existence statement. It says the network $\hat{f}$ exists, but it says nothing about how wide the network must be. Make the theorem quantitative and the cost is exponential. Poggio, Mhaskar, Rosasco, Miranda, and Liao (2017, arXiv:1611.00740) prove (Theorem 1) that approximating a function in the Sobolev ball $W_m^n$ to accuracy $\varepsilon$ requires a shallow network of width at least
+\[
+    N = O\!\left(\varepsilon^{-n/m}\right),
+\]
+and this bound is \emph{tight}, it matches the nonlinear $n$-width lower bound, so no approximation scheme can do better for generic functions in that class. For a $224 \times 224$ image, $n \approx 150{,}000$. Even for a modest image of $32 \times 32$ pixels, $n = 3072$. An exponent of $n$ in the cost is not a practical bound; it is a proof that the naive approach is hopeless.
+
+\item \textbf{Shallow and deep networks are both universal.} The UAT holds for one-hidden-layer networks just as well as for deep ones. It therefore has no power to explain why deep networks outperform shallow networks, why convolutional architectures dominate image tasks, or any other architectural fact about deep learning. It is a property shared by every sufficiently expressive model class, including polynomial regression with enough terms. Universality is a floor, not a ceiling.
+
+\item \textbf{The theorem describes the model; the explanation must describe the target.} The UAT attributes the success of neural networks to a property of the network class (richness). But the real question is why good solutions exist at \emph{reasonable cost} for the functions we actually care about. That is a property of the target functions, not of the network class. The UAT, by saying nothing about cost, is silent on this.
+
+\end{enumerate}
+
+\begin{anglebox}{The UAT as a razor that cuts nothing}
+The Furman reading describes universal approximation as a ``cosmic waste'', a result so weak it applies everywhere and therefore predicts nothing. Being universal is like being able to write down any integer: technically a capability, but useless unless you can write down the right one before the heat death of the universe. The approximation question is not ``does a good setting of the parameters exist?'' in the abstract; it is ``does a good setting exist and can we bound the cost of representing it?''
+\end{anglebox}
+
+\subsection{The Barron bound does not rescue the picture}
+
+Barron (1993) gives a target-dependent bound: for functions with bounded Fourier complexity (the \emph{Barron constant} $C_f$), a one-hidden-layer network of width $N$ achieves mean-squared error at most $C_f^2 / N$, independent of the input dimension $n$. This looks like it defeats the curse of dimensionality. But the Barron constant $C_f$ is defined as
+\[
+    C_f = \int_{\R^n} \|\omega\|_2 \,|\hat{f}(\omega)|\,d\omega,
+\]
+and for a generic smooth function this integral itself scales exponentially in $n$. The curse of dimensionality is not eliminated; it is \emph{relocated} from the width into the assumption on the target. Barron's theorem is useful precisely when $C_f$ is small, but for generic high-dimensional functions it is not. So Barron's result, correctly read, reinforces the same conclusion: low cost requires the target to be special.
+
+\section{The Curse of Dimensionality}
+
+The exponential cost of generic function approximation is not an artifact of one particular theorem. It is a structural feature of the problem.
+
+\subsection{The counting argument}
+
+Consider Boolean functions of $n$ binary inputs. There are $2^n$ possible inputs and therefore $2^{2^n}$ possible Boolean functions of $n$ inputs. A circuit that computes a specific one of them must, in the worst case, encode information sufficient to distinguish it from the other $2^{2^n} - 1$ possibilities. Most Boolean functions have no short description. By a counting argument, at least half of all $n$-input Boolean functions require circuits of size $\Omega(2^n / n)$ (Shannon 1949). The discrete version of the curse is rigorous and tight.
+
+\subsection{The continuous version}
+
+In the continuous setting, the same argument applies to Sobolev classes. Poggio et al.\ (2017) Theorem 4 extends the exponential lower bound to Lipschitz functions under ReLU networks: approximating a function in the Lipschitz-$L$ class to accuracy $\varepsilon$ requires
+\[
+    N = O\!\left(\left(\varepsilon / L\right)^{-n}\right)
+\]
+neurons. The bound is exponential in $n$ and polynomial in $L/\varepsilon$. There is no shortcut for generic Lipschitz functions.
+
+\subsection{What the curse means for practice}
+
+If the functions deep learning faces in the real world were generic, randomly chosen members of a Sobolev or Lipschitz class, deep learning would not work. No network of any feasible size would approximate them. The fact that deep learning does work is therefore evidence that real-world targets are \emph{not} generic. They are special in some way that makes them cheaply approximable. The question is: special in what way?
+
+\section{What Real Targets Must Be: Compositional Structure}
+
+\subsection{The hierarchically local hypothesis}
+
+The answer that Poggio et al.\ (2017) and the broader theoretical literature converge on is this: real targets are \emph{compositional and hierarchically local}. More precisely, they can be written as the composition of functions, each of which depends on only a small number of inputs, arranged in a directed acyclic graph (DAG).
+
+Formally, define a \emph{compositional function of order $t$} to be a function $f : \R^n \to \R$ that can be written as
+\[
+    f = h_t \circ (h_{t-1} \circ \cdots \circ h_1),
+\]
+where each $h_k$ takes as input the outputs of a small set of nodes from the previous layer, with each node depending on at most $d$ variables, $d \ll n$. The key quantity is the \emph{effective dimension} $d$ of the constituent functions, not the ambient input dimension $n$.
+
+\subsection{The parametric saving}
+
+Poggio et al.\ (2017) prove the central result (Theorem 2): a network whose depth matches the compositional DAG of the target can approximate a compositional function in the Sobolev class $W_m^n$ to accuracy $\varepsilon$ with
+\[
+    N = O\!\left((n-1)\,\varepsilon^{-2/m}\right)
+\]
+neurons, linear in $n$, not exponential. Theorem 3 extends this to the fully heterogeneous case where each node $v$ in the DAG has its own effective dimension $d_v$ and smoothness $m_v$:
+\[
+    N = O\!\left(\sum_v \varepsilon^{-d_v/m_v}\right).
+\]
+The exponential dependence on the full input dimension $n$ is replaced by an exponential dependence on the local effective dimension $d_v$ at each node, summed over nodes. Since $d_v \ll n$ for hierarchically local targets, the total cost is feasible.
+
+\begin{keybox}{The structural hypothesis}
+Deep networks succeed on vision and language tasks because those tasks have hierarchically local compositional structure. Images are built from pixels that form edges, edges that form parts, parts that form objects. Text is built from characters that form morphemes, morphemes that form words, words that form phrases, phrases that form arguments. Each level of the hierarchy is local (each constituent depends on a small region of the input) and each level is a building block for the next. A depth-matched network can compute each constituent at the right layer and combine them, paying only the small cost of the local computation.
+\end{keybox}
+
+\subsection{Locality of constituents, not weight sharing}
+
+An important clarification from Poggio et al.\ (2017): the advantage from compositional structure comes from the \emph{locality of the constituent functions}, not from weight sharing per se. In their experiments, a convolutional network without weight sharing still substantially outperforms a shallow network on CIFAR, because the convolution's architecture matches the hierarchical local structure of the target even when the weights are not tied. Weight sharing is a practical engineering choice that reduces the parameter count further; it is not the conceptual source of the depth advantage.
+
+\subsection{The vision analogy}
+
+This is not an abstract claim. It matches the empirical observation of what deep visual networks learn. Early layers of trained convolutional networks respond to oriented edges and simple textures; middle layers respond to parts (wheels, eyes, snouts); later layers respond to objects (cars, faces, dogs). The hierarchy of representations in the network mirrors the compositional hierarchy in the visual world. The theoretical account and the empirical observation tell the same story.
+
+\section{Depth Separation}
+
+\subsection{What a depth-separation result claims}
+
+The compositional structure argument explains why the cost can in principle be small for deep networks. Depth-separation results sharpen this into an explicit comparison: they exhibit a specific function $f$ such that:
+\begin{itemize}
+    \item A network of depth $k$ and width $O(\mathrm{poly}(n))$ can approximate $f$ to accuracy $\varepsilon$.
+    \item Any network of depth $k - 1$ (or, in stronger results, depth $k' < k$) requires width $\exp(\Omega(n))$ to achieve the same accuracy.
+\end{itemize}
+This is not a statement about generic functions or about training; it is a statement about the representational cost as a function of depth.
+
+\subsection{Telgarsky's sawtooth function}
+
+The cleanest depth-separation result in the modern literature is due to Telgarsky (2016; see also the lecture notes at mjt.cs.illinois.edu/dlt). The construction uses the \emph{sawtooth function}: a depth-$k$ ReLU network can compute a function that oscillates $2^k$ times on $[0,1]$ using $O(k)$ neurons; any depth-$(k-1)$ network requires $2^{\Omega(k)}$ neurons to approximate the same function. The argument is that each layer of ReLU composition roughly doubles the number of linear pieces, so $k$ layers gives $2^k$ pieces with $O(k)$ units total; a shallower network must produce $2^k$ linear pieces directly, which requires $\Omega(2^k)$ hidden units.
+
+\subsection{Eldan and Shamir (2016)}
+
+Eldan and Shamir (2016) give a separation between depth 2 and depth 3: there exists a radially symmetric function $f : \R^n \to \R$ that is approximated to accuracy $\varepsilon$ by a depth-3 network of width $O(n)$, but any depth-2 network approximating $f$ to the same accuracy requires width $e^{\Omega(n)}$. The separation is in the input dimension, not just in depth, which is more relevant to practice.
+
+\subsection{Poggio et al.\ Theorem 5 and parity}
+
+Poggio et al.\ (2017) Theorem 5 proves a separation within the compositional framework: a function that is compositional but whose compositionality graph requires depth $t$ to represent can be approximated by a depth-$t$ network polynomially, but any depth-$(t-1)$ network requires exponentially many neurons. The classical parity function (Hastad 1986) is an extreme case: computing the parity of $n$ bits requires $\Omega(n^{1/3})$ gates at depth 2 but only $O(n)$ gates at depth $O(\log n)$, and a depth-1 majority circuit would need $2^{\Omega(n)}$ gates. These bounds come from circuit complexity and apply directly to neural networks since ReLU networks can simulate threshold circuits.
+
+\begin{keybox}{What depth separation shows}
+Depth separation demonstrates that the compositional structure of a target is not merely helpful but can be \emph{exponentially} necessary: a network that lacks the depth to match the target's hierarchy must use exponentially more width to compensate. Depth converts hierarchical compositional structure into a parametric saving. The analogy to circuit complexity is informative: depth in circuits corresponds to the sequential, non-parallelizable part of a computation; width corresponds to the parallelizable part. Functions that are inherently sequential, whose computation cannot be decomposed into independent parallel sub-tasks, require depth to compute efficiently.
+\end{keybox}
+
+\subsection{The non-parallelizable-depth intuition}
+
+A useful way to think about this was reached during discussion of these results: the functions for which depth separation is sharp are precisely those whose computation has irreducible \emph{sequential} structure. Computing whether a string contains an A can be parallelized (check each position independently). Computing the XOR of $n$ bits cannot be parallelized beyond a logarithmic depth: each XOR gate must wait for the outputs of the previous layer. Functions with high \emph{logical depth}, in the sense of circuit depth, cannot be computed shallowly without exponential width. Real targets (images, language) have both parallelizable and sequential aspects, and the network architecture must match both.
+
+\section{Expressivity Is Not Learnability}
+
+\subsection{The gap between representation and finding}
+
+Depth separation shows that a function exists in the function class of a deep network but not (efficiently) in the function class of a shallow one. But there is a further gap: even when a function is in the class of the network, gradient descent may not find it. Expressivity, the ability to represent a function, does not imply learnability, the ability for the training algorithm to locate that representation.
+
+This distinction is not merely a philosophical nicety. Malach and Shalev-Shwartz (2017) prove a concrete result in this direction: for certain depth-separating functions, the gradients of the loss with respect to the network parameters are exponentially small in regions of parameter space that would be required to make progress toward the target. Gradient descent on a one-hidden-layer network trying to learn a function that only a deeper network can efficiently represent may face exponentially vanishing gradients, a landscape that is locally flat everywhere the shallow network is, by construction, wrong. The function is in the class (given enough width), but the loss surface provides no useful gradient signal to find it.
+
+\begin{flagbox}{Expressivity without learnability}
+A function being in the hypothesis class does not guarantee that any efficient training algorithm will find it. For depth-separation functions, the function is technically representable by a wide shallow network, but the training dynamics on that shallow network may be exponentially slow. Conversely, a deep network that matches the compositional structure of the target may not only have the right representation but may also have a loss landscape with useful gradient structure. The optimization question, why does gradient descent find good solutions, requires separate analysis beyond what approximation theory provides.
+\end{flagbox}
+
+\subsection{Feature learning as the bridge}
+
+Recent work (2025) makes this connection more precise from the optimization side. Damian, Pillaud-Vivien, Lee, Bruna, and Bartlett, ``The Computational Advantage of Depth'' (arXiv:2502.13961), analyze gradient descent with feature learning and show that it \emph{successively reduces the effective dimensionality} of the problem: the first layer learns features that transform the $n$-dimensional input into a lower-dimensional representation, the second layer operates on that lower-dimensional representation, and so on. The depth advantage is therefore not only a representational fact (the function class is richer) but a dynamical one: gradient descent on a deep network with the right architecture exploits the compositional structure of the target by learning each level of the hierarchy in sequence, with each learned level reducing the effective dimension for the next. This is the optimization-side counterpart of the approximation-side theorem.
+
+\subsection{The harder question ahead}
+
+This points to the core of the optimization mystery, which is taken up in Chapter~\ref{chap:optimization}: for the functions deep learning faces in practice, why does gradient descent, a local, myopic procedure on a non-convex landscape, find good solutions efficiently? The approximation theory tells us what kind of structure makes good solutions cheap to represent; it does not tell us why the training dynamics find them. That requires a separate account, and as we will see, the worst-case cryptographic examples (one-way functions) prove that no account can be fully general: a theory of deep learning optimization must say something about the structure of real targets, not just about the architecture.
+
+\section{Summary: The Approximation Picture}
+
+The questions that opened this chapter now have precise answers.
+
+\textbf{Why is the UAT not an explanation?} Because it is a bare existence statement with no resource bound; made quantitative, the cost is $O(\varepsilon^{-n/m})$, exponential in input dimension, and provably optimal for generic functions (Poggio et al.\ 2017, Theorem 1). The UAT holds equally for shallow and deep networks, so it predicts nothing about why depth or convolutional structure helps. The theorem describes a property of the network class, but the explanation must describe a property of the target.
+
+\textbf{What must be true of real targets?} They must be non-generic: compositional and hierarchically local, with small effective dimension $d$ at each node of the compositional DAG. This replaces the exponential $O(\varepsilon^{-n/m})$ cost with the feasible $O(\sum_v \varepsilon^{-d_v/m_v})$ cost (Poggio et al.\ 2017, Theorems 2 and 3). The compositional hypothesis is not an assumption pulled from nowhere: it matches the empirical hierarchy of representations observed in trained networks, and it matches the structure of the visual and linguistic world.
+
+\textbf{What does depth separation show?} That there exist functions a depth-$k$ network approximates with polynomial width but any shallower network requires exponential width to approximate (Telgarsky 2016; Eldan and Shamir 2016; Poggio et al.\ 2017; Hastad 1986). Depth is the mechanism that cashes in compositional structure: a network whose depth matches the compositional DAG of the target computes each constituent at the right layer and combines them, paying only the local cost.
+
+\textbf{Why is expressivity not learnability?} Because even when a function is in the hypothesis class, the loss landscape may not provide useful gradient signal to locate it. The approximation account says a good parameter setting exists; the optimization account, the subject of Chapter~\ref{chap:optimization}, must explain why training dynamics find it.
+
+\begin{quotebox}
+``The approximation question is not merely does a low-loss parameter exist, but does one exist at feasible cost. Universal approximation says yes in principle; the curse of dimensionality says the cost is exponential for generic targets; compositional structure says real targets are not generic; depth separation says depth is the mechanism that exploits that structure.''
+\end{quotebox}
+
+\subsection*{Further reading}
+
+The quantitative approximation theory is in Poggio, Mhaskar, Rosasco, Miranda, and Liao, ``Why and When Can Deep but Not Shallow Networks Avoid the Curse of Dimensionality: a Review,'' CBMM Memo 58, 2017 (arXiv:1611.00740). Telgarsky's depth-separation results are in M.\ Telgarsky, ``Benefits of depth in neural networks,'' COLT 2016; his full lecture notes (mjt.cs.illinois.edu/dlt) give the most careful treatment of the approximation, generalization, and optimization decomposition used in this book. Eldan and Shamir's depth-2 vs.\ depth-3 separation is in R.\ Eldan and O.\ Shamir, ``The Power of Depth for Feedforward Neural Networks,'' COLT 2016. Barron's target-dependent bound is in A.\ Barron, ``Universal Approximation Bounds for Superpositions of a Sigmoidal Function,'' IEEE Transactions on Information Theory 39(3), 1993. The computational advantage of depth from the optimization side is in Damian et al., arXiv:2502.13961, 2025. The discussion in this chapter draws on Zach Furman's reading guide ``Approximation is expensive, but the lunch is cheap'' (Timaeus, LessWrong, 2026) and the day-2 discussions of the Iliad Intensive (June 9, 2026).

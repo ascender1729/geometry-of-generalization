@@ -1,0 +1,56 @@
+% Lock-screen wallpaper: 10.8 x 23.4 cm => 1080 x 2340 px at 254 dpi (9:19.5 portrait).
+% Top ~16% kept clear for the clock; title sits in the lower third.
+\documentclass[11pt]{article}
+\usepackage[paperwidth=10.8cm, paperheight=23.4cm, margin=0pt]{geometry}
+\usepackage{tikz}
+\usetikzlibrary{decorations.pathmorphing, arrows.meta, calc}
+\usepackage[scaled]{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage[T1]{fontenc}
+\pagestyle{empty}
+\begin{document}
+\begin{tikzpicture}[remember picture, overlay]
+  \definecolor{nv}{HTML}{0D1651}
+  \definecolor{nvd}{HTML}{070B2E}
+  \definecolor{cv}{HTML}{18BCF1}
+
+  \shade[top color=nv, bottom color=nvd]
+    (current page.south west) rectangle (current page.north east);
+  \draw[cv!70!nv, line width=0.9pt]
+    ($(current page.south west)+(0.42,0.42)$) rectangle
+    ($(current page.north east)+(-0.42,-0.42)$);
+
+  % motif centre: 40% down from the top (below the clock)
+  \coordinate (C) at ($(current page.north)!0.40!(current page.south)$);
+  \foreach \g/\op in {1.7/8, 1.2/11, 0.8/15, 0.45/22} {
+    \fill[cv, opacity=\op/100] (C) circle (\g cm);
+  }
+  \foreach \r/\o in {4.9/12, 4.2/18, 3.5/27, 2.85/37, 2.25/49, 1.7/62, 1.2/75, 0.72/88} {
+    \pgfmathsetmacro{\ry}{\r*0.5}
+    \draw[cv!\o!nv, line width=0.7pt, decorate,
+      decoration={random steps, segment length=7pt, amplitude=0.7pt}]
+      (C) ellipse (\r cm and \ry cm);
+  }
+  \draw[white, line width=1.2pt] ($(C)+(-0.8,0)$) -- ($(C)+(0.8,0)$);
+  \fill[white] (C) circle (1.6pt); \fill[cv] (C) circle (0.9pt);
+  \draw[white!75!cv, line width=0.8pt, -{Stealth[length=4.5pt]},
+    decoration={random steps, segment length=6pt, amplitude=0.6pt}, decorate]
+    ($(C)+(4.0,1.7)$) .. controls ($(C)+(2.3,1.35)$) and ($(C)+(1.1,0.6)$) .. ($(C)+(0.07,0.05)$);
+
+  % title block, lower third
+  \node[anchor=center, text=white, align=center] (ttl)
+    at ($(current page.south)!0.31!(current page.north)$)
+    {{\fontsize{25}{29}\selectfont\bfseries THE GEOMETRY OF}\\[3pt]
+     {\fontsize{25}{29}\selectfont\bfseries GENERALIZATION}};
+  \draw[cv, line width=1.1pt] ($(ttl.south)+(-2.2,-0.28)$) -- ($(ttl.south)+(2.2,-0.28)$);
+  \node[anchor=north, text=cv!85!white, align=center] (sub)
+    at ($(ttl.south)+(0,-0.5)$)
+    {{\fontsize{14}{17}\selectfont\itshape Why Deep Learning Works}};
+  \node[anchor=north, text=white, align=center]
+    at ($(sub.south)+(0,-0.7)$)
+    {{\fontsize{12}{15}\selectfont\scshape Pavan Kumar Dubasi}};
+  \node[anchor=south, text=cv!55!white, align=center]
+    at ($(current page.south)+(0,0.95)$)
+    {{\fontsize{7.5}{10}\selectfont Approximation \;\textbullet\; Generalization \;\textbullet\; Optimization \;\textbullet\; SLT}};
+\end{tikzpicture}%
+\end{document}

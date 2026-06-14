@@ -1,0 +1,119 @@
+\chapter{How to Read This Book, and the Road Ahead}
+
+\section{The Destination, Stated Plainly}
+
+This book is about a single question that sits at the intersection of mathematics and existential risk: \textit{why does deep learning work, and does that reason let us trust it?}
+
+The question sounds philosophical. It is not. It has a precise shape. A neural network trained on finite data somehow generalizes to new data, even when it is large enough to memorize everything it has seen. Classical statistical theory does not merely fail to explain this, it actively predicts the opposite. Something is going on in the geometry of training that the standard toolkit cannot see. This book is an attempt to see it, carefully, and then to ask what the answer implies for the safety of systems that may soon be more capable than their designers.
+
+We will not reach a complete answer. Nobody has one. But we will reach a point where the reader can hold the right questions in sharp focus, follow the live research, and understand why this particular set of mathematical ideas, singular learning theory, training dynamics, mechanistic interpretability, program synthesis, is the right set to be working on if one cares about AI safety at a foundational level.
+
+\section{The Three Characters You Will Meet Throughout}
+
+Three questions recur in every chapter, and it helps to name the agent responsible for each.
+
+The \textbf{Representer} asks: \textit{can the model class even express the target function?} Approximation theory is the Representer's domain. Universal approximation theorems are the Representer's victories, and, as we will see, the Representer's victories are surprisingly cheap.
+
+The \textbf{Finder} asks: \textit{will training actually locate a good solution?} Optimization is the Finder's domain. Stochastic gradient descent on a non-convex landscape has no right to work, yet it does. The Finder's story is the most geometrically rich story in this book.
+
+The \textbf{Holder} asks: \textit{will the solution found on training data hold up on new data?} Generalization is the Holder's domain, and it is the Holder who connects mathematics to safety. A model that generalizes correctly is, in a precise sense, a model that has learned the right thing rather than a spurious proxy.
+
+These three characters are in permanent tension. Making the hypothesis class richer helps the Representer but threatens the Holder. Speeding up training helps the Finder but may strand it at a solution the Holder cannot defend. The central thesis of this book is that deep learning resolves these tensions not by eliminating them but by exploiting a geometric structure, the shape of the loss landscape's valley floor, that classical theory was not looking at.
+
+\section{The Spine Metaphor: Shape, Not Depth}
+
+Imagine a mountain range, and imagine that SGD is a hiker descending through fog toward a valley. The naive picture of training is that success means reaching the lowest point of the valley. The central image of this book, a refrain we will return to in every chapter, is that this naive picture is wrong in a precise and important way.
+
+\begin{keybox}
+Generalization lives in the \textit{shape} of the valley floor, not its lowest point. A wide, flat, degenerate valley floor, one where many parameter configurations produce nearly identical functions, is where well-generalizing solutions live. A sharp, narrow minimum may be lower in loss but worse in generalization. The geometry of the floor, not the altitude of the minimum, is what matters.
+\end{keybox}
+
+This image is not merely a metaphor. In singular learning theory (Chapter~\ref{chap:slt}), the valley floor is literally a degenerate algebraic variety, and its geometry is quantified by the real log-canonical threshold. In the training dynamics chapters (Chapter~\ref{chap:dynamics}), the flatness of the minimum is connected to the implicit bias of SGD and to the edge-of-stability phenomenon. In the program synthesis chapters, a singularity in the parameter-to-function map encodes an algorithm, and the shape of that singularity determines how discoverable the algorithm is. Every technical development in this book is a sharpening of this single image.
+
+\section{The Road Ahead: Structure of the Book}
+
+The book follows the structure of the Iliad Intensive, a month-long full-time course in AI alignment theory developed in 2026 for students with strong backgrounds in mathematics, physics, or theoretical computer science. The materials, developed by approximately twenty contributors under the curriculum leadership of Leon Lang, represent the most technically complete publicly available treatment of these topics in a unified setting. This book is the written companion to those materials, and it preserves their logical order and their full technical content.
+
+\subsection{Part I: Foundations}
+
+Before anything else, the reader needs two things: a sense of why this enterprise matters (the alignment motivation), and the technical vocabulary that the rest of the book assumes (the prerequisites). Part~I is short. It covers the alignment introduction from module~A.1, the decomposition of risks into misalignment, misuse, and structural power concentration; the notion of an alignment target; and the training-story framework for thinking about how a learned system can go wrong. It then states the technical prerequisites plainly: the reader who is comfortable with backpropagation, gradient descent, basic probability, Kullback-Leibler divergence, Turing machines, and Kolmogorov complexity can proceed directly to Part~II. The prerequisites chapter at the end of Part~I points to specific sources for each gap.
+
+\subsection{Part II: The Three Mysteries}
+
+Part~II is the conceptual core of the book. It spans two long chapters.
+
+\textbf{Chapter~B.1: Principles of Learning.} We ask what any powerful learning system must do in principle, drawing on statistical learning theory and algorithmic information theory. We meet the Representer, the Finder, and the Holder formally. We show that they are in unavoidable tension. We introduce Solomonoff induction as the solution that resolves the Representer and the Holder perfectly, by using a universal hypothesis class and a simplicity prior, and then examine why the Finder finds Solomonoff induction completely unusable. The no-free-lunch theorem, the bias-variance tradeoff, and cryptographic hardness arguments for the impossibility of efficient universal learning are all developed here. The goal is not a survey of learning theory but a precise statement of the barriers that deep learning appears to overcome.
+
+\textbf{Chapter~B.2: Mysteries of Deep Learning.} We turn from principle to practice. Overparameterized networks generalize when they should not. SGD finds good solutions on non-convex landscapes when it has no algorithmic right to. Learned representations converge across architectures and training runs when there is no obvious reason for convergence. Models exhibit in-context learning that was never explicitly trained. We survey these mysteries, examine why the classical framework cannot address them, and introduce the central hypothesis of the book: that deep learning overcomes the three barriers by mechanisms that are, at an abstract level, similar to those of Solomonoff induction, and that understanding \textit{which} mechanisms, and \textit{how reliably}, is both the core scientific question and the core safety question.
+
+\subsection{Part III: Singular Learning Theory}
+
+Part~III develops singular learning theory (SLT) in depth, corresponding to module~B.3, whose materials were developed by Zach Furman, Kai Ogden, and Matthew Farrugia-Roberts.
+
+The central problem SLT addresses is this: within a neural network architecture, certain weight vectors correspond to structurally simpler networks. The parameter-to-function map is not injective. These degeneracies, singularities in the map, mean that the classical Bayesian machinery, which assumes a smooth model with an invertible Fisher information matrix at every point, breaks down completely. Watanabe's singular learning theory, developed across a series of works culminating in \textit{Algebraic Geometry and Statistical Learning Theory} (Watanabe 2009), replaces the Fisher matrix with a resolution of singularities and introduces the real log-canonical threshold ($\rlct$) as the correct measure of model complexity at a singular point. The Watanabe free energy formula then gives a precise quantitative correction to the classical Bayesian information criterion.
+
+The local learning coefficient ($\llc$), developed by the Timaeus/devinterp research circle, is the empirically tractable version of the $\rlct$: a quantity that can be estimated from a trained model's behavior under perturbation and that tracks the effective dimensionality of the model's function at a given training checkpoint. We develop the theory from first principles, work through the volume-scaling asymptotics, and examine what the $\llc$ detects in practice.
+
+\subsection{Part IV: Training Dynamics}
+
+Part~IV covers module~B.4 (developed by Guillaume Corlouer) on the dynamics of learning: what happens during training, not just at its end.
+
+We study implicit regularization: the phenomenon whereby SGD, even without explicit penalties, has an implicit bias toward flat, simple solutions, the wide valley floors of our central metaphor. We develop the loss landscape geometry, the edge-of-stability phenomenon, and the neural tangent kernel ($\ntk$) as a tool for understanding the lazy training regime. We then turn to emergence: the puzzle of grokking, induction heads, and phase transitions in learned capabilities. The key framing is that emergence is not magic but geometry, a transition from one region of the loss landscape to another, visible in the $\llc$ trajectory before it is visible in any behavioral metric.
+
+\subsection{Part V: Data Attribution}
+
+Part~V covers module~B.5 (developed by Louis Jaburi of EleutherAI) on the question of which training data causes which model behavior.
+
+This is where the degeneracy phenomena of SLT reappear in a different guise. Influence functions, the classical tool for data attribution, assume a unique minimum with an invertible Hessian, exactly the assumption that fails at singularities. We develop three frameworks (influence functions, Bayesian influence functions, and unrolling) and show that they converge in the smooth case and diverge precisely where SLT predicts degeneracy. The chapter makes the SLT and training-dynamics material practical: a researcher who wants to understand why a model learned a particular behavior has, at the end of this part, a toolkit for asking the question rigorously.
+
+\subsection{Part VI: Abstractions, Representations, and Interpretability}
+
+Part~VI covers modules~C.2 through~C.4: mechanistic interpretability (Julian Schulz and Adam Newgas), computational mechanics (Xavier Poncini), and natural latents (Daniel Chiang and Satya Benson).
+
+These three chapters share a theme: the internal structure of learned representations, and whether that structure is, in any sense, the \textit{right} structure. Mechanistic interpretability asks whether we can reverse-engineer the features and circuits that a trained network implements. Computational mechanics asks what representations an optimal predictor \textit{should} maintain, given the structure of the data-generating process, and whether transformers actually learn those representations. Natural latents ask whether different agents modeling the same world converge on the same abstract variables, a question whose answer determines whether value alignment is even in principle tractable.
+
+\subsection{Part VII: Agency and Agent Foundations}
+
+Part~VII covers cluster~D: reinforcement learning (D.1, David Quarel), idealized agency and AIXI (D.2, Quarel and Fernando Rosas), agent foundations (D.3, Chiang and Benson), and world models (D.4, Rosas).
+
+The connecting thread is goal-directedness: what it means for a system to have goals, what properties such systems provably must have, and why these properties create alignment challenges that are qualitatively harder than those for non-agentic systems. AIXI is the Solomonoff-induction analogue for sequential decision-making: the idealized Bayesian agent that resolves the Representer and the Holder but is computationally intractable for the Finder. The agent-foundations material, Löb's theorem, tiling agents, logical induction, functional decision theory, provides the formal toolkit for reasoning about highly capable agents before such agents exist.
+
+\subsection{Part VIII: Safety Guarantees and Their Limits}
+
+Part~VIII covers cluster~E: debate (E.1, Stephan Wäldchen), steganography and cryptographic backdoors (E.2, Jaburi and Wäldchen), and worst-case interpretability (E.3, Jaburi).
+
+This is the safety bridge: the application of all the foregoing mathematics to the concrete question of what guarantees we can and cannot give about AI system behavior. Debate is developed from its complexity-theoretic foundations (DEBATE~$=$~PSPACE; cross-examination~$=$~NEXP) through its practical limitations. Steganographic and cryptographic backdoors are developed as formal obstacles to interpretability and monitoring. Worst-case interpretability is developed as a rigorous but pessimistic framework that yields quantifiable faithfulness metrics and, honestly, vacuous bounds for systems of any real complexity, a result that motivates the intermediate heuristic-arguments approach developed by ARC.
+
+\section{What You Should Have Read First}
+
+This book assumes the following technical background, drawn directly from the prerequisites module (module~0) of the Iliad Intensive.
+
+\begin{enumerate}
+  \item \textbf{Deep learning basics.} Backpropagation, stochastic gradient descent, ReLU and softmax activations, the concepts of overfitting and underfitting, and an intuitive understanding of the loss landscape. The ARENA prerequisites materials cover this well. Evan Hubinger's talk on AGI safety is additionally recommended for its intuitive treatment of training dynamics and the loss landscape in a safety-relevant framing.
+
+  \item \textbf{Linear algebra.} The ARENA linear algebra prerequisites. Particular fluency with matrix decompositions and the concept of rank ($\rank$) and trace ($\tr$) is needed for the SLT chapters.
+
+  \item \textbf{Calculus.} Gradients, Jacobians ($\jac$), and the chain rule in multiple dimensions. Big-O notation. The implicit function theorem appears in the data attribution chapter.
+
+  \item \textbf{Probability and statistics.} Basic probability theory, conditional and joint probabilities, Bayesian reasoning. Hidden Markov models are needed for the computational mechanics chapter.
+
+  \item \textbf{Information theory.} An intuitive understanding of entropy, mutual information, Kullback-Leibler divergence, and cross-entropy. Shannon's source coding theorem. The Cover and Thomas textbook is the canonical reference; the ARENA information-theory prerequisites point to the relevant sections.
+
+  \item \textbf{Theoretical computer science.} Turing machines, the Church-Turing thesis, Kolmogorov complexity ($\kolm$), and the basic complexity classes P, NP, and PSPACE. Sipser's \textit{Introduction to the Theory of Computation} covers all of this. Formal logic at the level of Chapter~2 of Boolos's \textit{The Logic of Provability} is needed for the agent-foundations chapter.
+\end{enumerate}
+
+General mathematical maturity, comfort with definitions, theorems, and proofs, is assumed throughout. The book is written for readers with backgrounds in mathematics, physics, or theoretical computer science. It is not written for the general reader, though it tries to motivate every piece of formalism before introducing it.
+
+\begin{flagbox}
+Two areas of prerequisite knowledge that many technically strong readers are missing, and that matter more than the prerequisites list might suggest: Bayesian reasoning under model misspecification (not just Bayes' theorem in well-specified settings), and an intuitive feel for the geometry of high-dimensional spaces. Neither is strictly required to begin reading, but both will reward investment before the SLT chapters.
+\end{flagbox}
+
+\section{A Note on Scope and Honesty}
+
+This book covers a great deal of ground. It does not cover all of it equally. The SLT and training dynamics chapters are developed at the greatest depth, because they are the chapters where the central question, \textit{why does deep learning generalize?}, is most precisely posed and most actively being answered. The alignment introduction, the mechanistic interpretability survey, and the agent-foundations material are developed at a depth sufficient for a technically strong reader to engage with the primary literature, but they are not self-contained treatments of those fields.
+
+The safety bridge of Part~VIII is intentionally honest about the current state: the bounds are vacuous, the guarantees are partial, and the open problems are real. A book that presented AI safety theory as a solved subject would be a different book, and a worse one.
+
+\begin{keybox}
+The reader who finishes this book will not know how to make AI systems safe. They will know, precisely, what the obstacles are, why they are hard, and which mathematical tools are the right ones to be sharpening. That is the appropriate ambition for a field that is, in the most literal sense, still at the beginning.
+\end{keybox}

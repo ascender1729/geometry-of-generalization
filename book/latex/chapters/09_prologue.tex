@@ -1,0 +1,60 @@
+\chapter*{Prologue: The Network That Shouldn't Work}
+\addcontentsline{toc}{chapter}{Prologue: The Network That Shouldn't Work}
+
+You have done this, or watched it done. You take a neural network with more
+parameters than you have training examples, ten times more, a thousand times
+more, and you fit it to your data by nudging those parameters downhill, one
+noisy mini-batch at a time, on a loss surface so crumpled that no theorem
+promises you will reach the bottom. You let it run. The training loss falls to
+zero: the model has enough freedom to memorise every example, label noise and
+all. And then you show it data it has never seen.
+
+By everything you were taught, this is the moment it should fail.
+
+A model with that much capacity should have fit the noise. A search that myopic,
+on a landscape that non-convex, should have stalled in some bad valley. A fit
+that perfect on the training set should, by the oldest rule in statistics, the bias-variance trade-off, generalise terribly. Three separate doctrines
+each predict disaster.
+
+It generalises beautifully.
+
+This book is about that contradiction, and it is not a small one. The success of
+deep learning is built on three things happening that, by the textbook theory of
+the last fifty years, should not happen at all:
+
+\begin{keybox}[The three mysteries, and the cast of this book]
+\begin{description}[leftmargin=2.4em,style=nextline]
+\item[The Representer.] \emph{Can the network even represent the function we
+want?} A good setting of the weights has to \emph{exist}. For generic
+high-dimensional functions it provably should not, except at astronomical
+cost, yet for the functions reality hands us, it does. (Approximation.)
+\item[The Finder.] \emph{Will the training procedure actually find that setting,
+and find it quickly?} Local, greedy gradient descent on a wildly non-convex
+landscape has no right to succeed, and for some targets, provably cannot, yet on real problems it does. (Optimization.)
+\item[The Holder.] \emph{Having fit the training data, will the network hold up
+on new data?} An over-parameterised model that can memorise pure noise should
+overfit catastrophically, yet it keeps its footing on data it has never
+seen. (Generalization.)
+\end{description}
+These three, the Representer, the Finder, and the Holder, are characters we
+will follow through every chapter. They are a convenience, not creatures; but
+naming them lets us ask, of any phenomenon, \emph{which} of the three is doing
+the surprising work.
+\end{keybox}
+
+The plan of the book is to take these three mysteries seriously, one at a time,
+and then to show that they are not three accidents but one fact wearing three
+masks. That fact is geometric. The loss landscape of a deep network is not the
+clean bowl of classical statistics, with a single sharp minimum; it is
+\emph{singular}, its valley floors are flat, degenerate, many-to-one, and
+that degeneracy, far from being a defect, is exactly what makes simple,
+generalising solutions the ones the training procedure finds and keeps.
+
+Making that sentence precise is the work of the later chapters: singular learning
+theory, the local learning coefficient, and the startling idea that the
+singularities of a network's landscape encode the \emph{programs} it has learned.
+But the thread to hold from the first page is the one from the contract: the
+answer lives in the shape of the valley floor. The network that shouldn't work,
+works because of the geometry of where it fails to be unique.
+
+Let us go and look at the shape.

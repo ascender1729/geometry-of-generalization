@@ -1,0 +1,64 @@
+% Laptop lock-screen wallpaper, Alienware m15 R3 (16:9). 20.32 x 11.43 cm
+% => 1920x1080 at 240 dpi. Compile with XELATEX (system fonts).
+\documentclass[11pt]{article}
+\usepackage[paperwidth=20.32cm, paperheight=11.43cm, margin=0pt]{geometry}
+\usepackage{tikz}
+\usetikzlibrary{decorations.pathmorphing, arrows.meta, calc}
+\usepackage{fontspec}
+\newfontfamily\TitleFont{Segoe UI}[Path=C:/Windows/Fonts/, UprightFont=segoeuib.ttf, LetterSpace=3.5]
+\newfontfamily\SubFont{Cambria}[Path=C:/Windows/Fonts/, UprightFont=cambria.ttc, ItalicFont=cambriai.ttf]
+\newfontfamily\MetaFont{Segoe UI}[Path=C:/Windows/Fonts/, UprightFont=segoeui.ttf, LetterSpace=6.0]
+\newfontfamily\TagFont{Segoe UI}[Path=C:/Windows/Fonts/, UprightFont=segoeuil.ttf, LetterSpace=4.0]
+\pagestyle{empty}
+\begin{document}
+\begin{tikzpicture}[remember picture, overlay]
+  \definecolor{nv}{HTML}{0D1651}
+  \definecolor{nvd}{HTML}{05081F}
+  \definecolor{cv}{HTML}{18BCF1}
+
+  % background: soft radial glow over a navy field
+  \fill[nvd] (current page.south west) rectangle (current page.north east);
+  \coordinate (M) at ($(current page.north)!0.38!(current page.south)$);
+  \shade[inner color=nv, outer color=nvd] (M) circle (12cm);
+
+  % thin cyan frame, well inside the edges
+  \draw[cv!60!nv, line width=0.8pt]
+    ($(current page.south west)+(0.6,0.6)$) rectangle
+    ($(current page.north east)+(-0.6,-0.6)$);
+
+  % --- the loss valley: concentric contours, fully contained ---
+  \begin{scope}[shift={(M)}]
+    % soft glow
+    \foreach \g/\op in {2.0/9, 1.35/12, 0.85/17, 0.45/24} {
+      \fill[cv, opacity=\op/100] (0,0) circle (\g cm);
+    }
+    % organic CLOSED contours that FLATTEN toward a degenerate (singular) minimum:
+    % round basin walls far out, flattening into an extended valley floor near the bottom.
+    \foreach \rx/\ry/\o/\ph in {6.10/2.80/14/12, 5.25/2.42/20/70, 4.45/2.02/28/135,
+        3.70/1.60/37/205, 3.00/1.22/47/265, 2.35/0.86/58/325, 1.75/0.55/70/35,
+        1.22/0.30/82/105, 0.78/0.14/93/175} {
+      \pgfmathsetmacro{\amp}{0.016*\rx}
+      \draw[cv!\o!nv, line width=0.7pt]
+        plot[domain=0:360, samples=150, smooth cycle, variable=\t]
+        ({(\rx + \amp*sin(4*\t+\ph))*cos(\t)}, {(\ry + \amp*sin(5*\t+\ph))*sin(\t)});
+    }
+    % the extended valley FLOOR = the degenerate set of minima (the book's thesis)
+    \draw[cv, line width=3.4pt, opacity=0.38] (-0.64,0) -- (0.64,0);
+    \draw[white, line width=1.3pt] (-0.62,0) -- (0.62,0);
+    % gradient-descent path: down the basin wall, landing ON the valley floor
+    \draw[white!75!cv, line width=0.9pt, -{Stealth[length=5pt]}]
+      (5.0,1.62) .. controls (2.9,1.45) and (1.4,0.55) .. (0.52,0.04);
+  \end{scope}
+
+  % --- title block, centred in the lower third ---
+  \node[anchor=center, text=white] (ttl)
+    at ($(current page.south)!0.30!(current page.north)$)
+    {\resizebox{15.8cm}{!}{\TitleFont THE GEOMETRY OF GENERALIZATION}};
+  \draw[cv, line width=1.1pt]
+    ($(ttl.south)+(-4.5,-0.30)$) -- ($(ttl.south)+(4.5,-0.30)$);
+  \node[anchor=north, text=cv!88!white] (sub) at ($(ttl.south)+(0,-0.56)$)
+    {\SubFont\itshape\fontsize{17}{21}\selectfont Why Deep Learning Works};
+  \node[anchor=south, text=white!90!cv] at ($(current page.south)+(0,1.05)$)
+    {\MetaFont\fontsize{12.5}{15}\selectfont PAVAN KUMAR DUBASI};
+\end{tikzpicture}%
+\end{document}

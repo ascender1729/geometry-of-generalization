@@ -1,0 +1,262 @@
+\chapter{Programs as Singularities}
+
+\section{The Confusion This Chapter Resolves}
+
+Here is a confusion that arises naturally and persistently. A discussion group has been reasoning carefully about the geometry of parameter space. They have noticed that the map from parameters to functions is not injective: many parameter configurations produce the same input-output behaviour, so the Fisher Information Matrix is rank-deficient, and its nonzero eigenvectors pick out the ``independent directions'', the building blocks of whatever the network has learned. Someone asks, sensibly, whether this is not just eigenvectors. Someone else mentions that algebraic geometry has something to say about all this, that there are ``schemes'' and ``projective'' things and ``singularities,'' and that two programs computing the same function can be distinguished by their singularity geometry. The room gets stuck. What do schemes have to do with neural networks? What is a singularity in this context? And why does the eigenvector picture, which seemed perfectly adequate, turn out to be insufficient?
+
+This chapter resolves all of that. We begin with the vocabulary, explaining in plain terms what algebraic geometers mean by variety, scheme, singularity, and the parameter-function map, and then build up to the central result: that programs, not merely functions, can be identified with the geometry of singularities in parameter space, a programme developed by Murfet, Troiani, Clift, and Wallbridge across a series of papers spanning 2017 to 2025.
+
+The payoff is not merely mathematical. If two networks compute the same function but sit at singularities of different geometry, then the loss landscape cannot tell them apart, but the Bayesian posterior can, because it is governed by the local geometry of the singularity, not by the function value. This is where misalignment hides: a narrow fine-tune can swap the internal program with no visible change to the training-set function. Understanding which program a network has learned is therefore not an academic question; it is the safety object.
+
+\section{Algebraic Geometry from First Principles}
+
+\subsection{The parameter-function map}
+
+Fix a neural network architecture. The architecture determines a smooth map
+\[
+\pmap \colon \params \to \mathcal{F},
+\]
+from parameter space $\params \subseteq \R^d$ (the space of all weight and bias vectors $w$) to function space $\mathcal{F}$ (the space of input-output maps the architecture can realise). For a network with $d$ parameters, $\params$ is just $\R^d$. The map $\pmap$ sends each weight vector $w$ to the function $f_w$ that the network computes.
+
+This map is almost never injective. Continuous symmetries, rescaling a weight into a layer and its inverse out, permuting neurons within a layer, nullifying a dead unit, guarantee that large families of parameter vectors produce the same function. The fibre $\pmap^{-1}(f)$ over any realised function $f$ is not a single point but an entire \emph{variety}: a set defined by the vanishing of polynomial or analytic equations in the parameters.
+
+\begin{keybox}
+The parameter-function map $\pmap \colon \params \to \mathcal{F}$ is the central geometric object of singular learning theory. Its non-injectivity is not a nuisance to be quotiented away: it is the content. The geometry of the fibres, the sets of parameter vectors that realise the same function, controls the Bayesian posterior and hence what the network actually learns.
+\end{keybox}
+
+\subsection{Varieties: zero sets of polynomials}
+
+An \emph{algebraic variety} is a subset of $\R^n$ (or $\mathbb{C}^n$) defined as the common zero set of a finite collection of polynomials. The simplest example is a single polynomial equation: $\{(x,y) \in \R^2 : y = x^2\}$ is a parabola, a variety. The variety $\{(x,y) : xy = 0\}$ is the union of the two coordinate axes; it is the zero set of the single polynomial $xy$. More generally, given polynomials $f_1, \ldots, f_k \in \R[x_1, \ldots, x_n]$, their common zero set
+\[
+V(f_1, \ldots, f_k) = \{w \in \R^n : f_1(w) = \cdots = f_k(w) = 0\}
+\]
+is an algebraic variety. For deep linear networks this is not an analogy but a literal description: the set of weight tuples $(W_L, \ldots, W_1)$ whose product equals a fixed matrix $M$ is the common zero set of the polynomial entries of $W_L \cdots W_1 - M$, the \emph{fiber} of the matrix-multiplication map over $M$, and it is exactly the degenerate set of equivalent parameters discussed above. Pepin Lehalleur and Rimanyi (``Geometry of Fibers of the Multiplication Map of Deep Linear Neural Networks,'' arXiv:2411.19920, 2024) compute the codimension and the number of top-dimensional irreducible components of these fibers using quiver representation theory, and find them invariant under permutations of the dimension vector. Their conclusion, that the deep linear network is only \emph{mildly} singular, is the algebraic-geometry counterpart of the learning coefficient bounds met in the previous chapter.
+
+There is a historical parable here worth keeping in mind, because mathematics has run this exact arc before. Nineteenth-century enumerative geometry could count with astonishing power: one line through two points and one conic through five were ancient knowledge, Steiner counted the twelve rational cubics through eight points in 1848, and Zeuthen's computation of the 620 rational quartics through eleven points in 1873 took months of virtuoso effort. By then, in the standard telling, the art had attained a sophistication its foundations could no longer support, and Hilbert made the rigorous refounding of enumerative geometry his fifteenth problem. The resolution, a century later, did not come from avoiding the degenerate cases; it came from embracing them. Compactifying the moduli spaces forces in the degenerate curves, the resulting spaces are singular, and it was precisely the structure of those singular spaces, through Kontsevich's moduli of stable maps, that turned the whole infinite tower of counts into a single recursion. Deep learning theory today is a discipline whose empirical power has
+
+In singular learning theory the relevant variety is the \emph{true parameter set}: the set of parameter vectors $w$ at which the model distribution $p(y \mid x, w)$ equals the true data-generating distribution $q(y \mid x)$. Watanabe denotes this
+\[
+W_0 = \{w \in \params : K(w) = 0\},
+\]
+where $K(w) = \E_q[\log q(Y \mid X) - \log p(Y \mid X, w)] \ge 0$ is the KL divergence from the true distribution to the model. Because $K(w) \ge 0$ with $K(w) = 0$ exactly when the model is correct, $W_0$ is the zero set of $K$, and for polynomial or real-analytic models it is a real analytic variety (Watanabe 2009, \emph{Algebraic Geometry and Statistical Learning Theory}, Cambridge).
+
+\subsection{What is a singularity?}
+
+At a smooth point of a variety, the variety locally looks like a flat piece of $\R^k$ for some $k$: you can parametrise the neighbourhood by $k$ coordinates, the tangent space is well-defined, and standard calculus applies. A \emph{singular point} is one where this fails. The variety crosses itself, develops a cusp, pinches to a point, or has a more complex local structure that cannot be described by a single tangent plane.
+
+The cross $\{xy = 0\}$ at the origin is the canonical example. The origin is a singular point: the variety has two branches there (the $x$-axis and the $y$-axis), and there is no single tangent line. Away from the origin every point on each axis is smooth.
+
+For neural networks, the true parameter set $W_0$ is almost always singular. The key reason is the non-injectivity of $\pmap$: the symmetries of the network (layer-wise permutation, rescaling) create multiple branches in $W_0$ that cross at their intersections, generating exactly the kind of self-crossing that produces singular points. Regular statistical models, those with full-rank Fisher information matrix at every point of $W_0$, are the exception, not the rule, and neural networks are never regular in this sense.
+
+\begin{keybox}
+A \emph{singularity} of the true parameter set $W_0$ is a point $w^*$ where $W_0$ fails to be a smooth manifold: it has branches, cusps, self-intersections, or higher-order tangency. The quadratic approximation (the Fisher Information Matrix) vanishes or degenerates at such points, so standard second-order tools cannot see the local structure. The correct invariant is the real log canonical threshold (RLCT), obtained by resolving the singularity.
+\end{keybox}
+
+The severity of a singularity is measured by the \emph{real log canonical threshold} (RLCT), denoted $\lambda$ or $\rlct$. Informally, $\rlct$ measures how fast the volume of the sublevel set $\{w : K(w) \le \epsilon\}$ shrinks to zero as $\epsilon \to 0$: if the volume shrinks as $\epsilon^\lambda$ (up to logarithmic corrections), then $\rlct = \lambda$. For a regular model with $d$ parameters, $\rlct = d/2$ exactly. For singular models $\rlct \le d/2$, with the gap measuring degeneracy. The RLCT is a birational invariant of the singularity, computed via \emph{resolution of singularities}: a procedure that replaces the singular variety with a smooth one (a manifold with normal crossings) by a sequence of blow-ups, after which the integral defining $\rlct$ can be read off directly.
+
+\subsection{Schemes: gluing local algebraic data}
+
+The word \emph{scheme} intimidated the room, but the core idea is modest. A variety is defined as a set of points satisfying equations. A scheme enriches this by remembering the full algebraic information: not just which points satisfy the equations, but also multiplicities, infinitesimal structure, and the way local patches glue together. The scheme associated to an ideal $I \subset k[x_1, \ldots, x_n]$ is written $\operatorname{Spec}(k[x_1, \ldots, x_n] / I)$; it encodes the variety together with all the algebraic relations among the coordinates.
+
+The reason schemes appear in the programme of Murfet and Troiani is that two proofs in linear logic that are \emph{cut-equivalent} (they compute the same thing) determine \emph{isomorphic schemes}, not merely the same variety as a set of points (Murfet and Troiani, arXiv:2502.08911, \emph{Mathematical Structures in Computer Science} 2026). Two proofs that are not cut-equivalent may determine non-isomorphic schemes even if their associated point-sets coincide. The scheme carries the extra algebraic information, the ideal, with its multiplicities and higher-order structure, that distinguishes equivalent proofs from each other. This is the precise sense in which ``same function, different program'' is formalised: the program corresponds not to the variety (the zero set) but to the scheme (the ideal), which remembers how that zero set is cut out.
+
+\emph{Projective} is an adjective meaning we work in projective space $\mathbb{P}^n$ rather than affine space $\R^n$ or $\mathbb{C}^n$. Projective space adds ``points at infinity'' that complete the geometry, making compact spaces where limits of sequences of points always exist within the space. For the present chapter, the projective/affine distinction is a technical convenience; the essential content lives in the local structure of singularities, which is affine.
+
+\subsection{Why the Hessian (and the FIM) is not enough}
+
+At a smooth critical point of a loss function, the Hessian is the second-order Taylor coefficient, and its eigenvalues and eigenvectors describe all the local geometry. At a singularity the Hessian degenerates: its quadratic form vanishes along the flat directions of the variety, and the Taylor expansion must be continued to third, fourth, or higher order to recover the local structure.
+
+This is the precise reason the eigenvector picture, while correct in spirit, hits a ceiling. The FIM is by definition a second-order object: $\fisher(w) = \E_x[\jac^\top H_{\text{out}} \jac]$, where $\jac = \partial f_w / \partial w$ is the parameter-output Jacobian. At a singular point of $W_0$, the FIM is zero (or degenerate) not because the model has no structure but because all the structure lives in higher-order terms. Counting nonzero FIM eigenvalues gives the local dimension of $W_0$ at smooth points; it gives nothing useful at singularities, which are precisely the interesting points.
+
+\begin{keybox}
+The FIM eigenvectors are the quadratic entry point to the singularity. They are real and informative at smooth points of $W_0$. At a singularity the quadratic term vanishes and the full program identity lives in the higher-order, RLCT-valued structure. The Local Learning Coefficient (LLC) is the degeneracy-aware replacement: it equals $d/2$ (half the FIM rank) when the Fisher is full-rank, and departs from $d/2$ precisely where the Fisher is singular, because it measures the volume scaling of the loss sublevel sets along degenerate directions that eigenvalue-counting cannot see (Lau, Furman, Wang, Murfet, Wei, arXiv:2308.12108, AISTATS 2024).
+\end{keybox}
+
+\section{The Clift-Murfet-Troiani Lineage}
+
+The programme of making precise the slogan ``programs are singularities'' developed across a sequence of papers from 2017 to 2025. We describe the lineage in order, since each paper provides a foundation for the next.
+
+\subsection{Categorical semantics: differential linear logic (2017)}
+
+The starting point is categorical: how do we give a mathematical model of computation that is sensitive to how a program uses its inputs, not merely what output it produces?
+
+\textbf{Clift and Murfet, ``Cofree coalgebras and differential linear logic''} (arXiv:1701.01285, 2017) constructs categorical models of \emph{differential linear logic}, Ehrhard and Regnier's extension of Girard's linear logic with a differentiation operator $\partial$ that formally differentiates a proof with respect to one of its assumptions. The key property of these models is that they are \emph{resource-sensitive}: a function is not just an input-output map but a structure that remembers how many times and in what ways it consumed each input. This is the categorical counterpart of the programme-versus-function distinction: two programs that compute the same function may differ in their resource usage, and the categorical model distinguishes them.
+
+\subsection{Differentiating Turing machines (2018)}
+
+The next step is to bring this machinery to bear on concrete computation.
+
+\textbf{Clift and Murfet, ``Derivatives of Turing machines in Linear Logic''} (arXiv:1805.11813, 2018) computes Ehrhard-Regnier derivatives of Turing machine encodings embedded in a smooth parameter space. The result is striking: the derivative of a Turing machine with respect to its state or tape configuration is another Turing machine, one that computes the \emph{sensitivity} of the original machine's output to a perturbation of that configuration. This derivative can be used to run gradient descent over the space of Turing machine programs. The paper demonstrates \emph{synthesis of Turing machines by gradient descent}: by constructing a potential function whose critical points are the programs solving a given task, and differentiating through the encoding, one can optimise over programs directly. This is the paper behind the statement ``you can differentiate an embedded Turing machine.''
+
+\subsection{Geometry of program synthesis (2021)}
+
+The full geometric picture is assembled in:
+
+\textbf{Clift, Murfet, and Wallbridge, ``Geometry of Program Synthesis''} (arXiv:2103.16080, 2021). This is the cleanest single reference for the picture the room was reconstructing from second-hand accounts. The paper:
+
+\begin{enumerate}
+\item constructs a smooth relaxation of a universal Turing machine, embedding the discrete set of Turing machine codes into a smooth manifold of parameters;
+\item builds a potential (loss) function on this manifold whose critical points are exactly the embedded Turing machines;
+\item shows that the Bayesian posterior over programs, with likelihood from observed input-output pairs, concentrates near the singularities of this potential;
+\item identifies the \emph{program} with the singularity of the potential at the corresponding critical point, not with the function the Turing machine computes;
+\item derives generalisation bounds via the RLCT of each singularity, making precise the connection between the local geometry of a program's singularity and its statistical complexity.
+\end{enumerate}
+
+The central philosophical upshot, stated in the paper's own terms, is: \emph{programs $=$ singularities of analytic varieties $=$ phases of the Bayesian posterior.} Different programs that compute the same function sit at different singularities; the loss (potential) value is the same at both, but the geometry of the neighbourhood, the RLCT, the resolution structure, the local Taylor expansion, differs. The Bayesian posterior, because it integrates over the neighbourhood of each singularity, is sensitive to this geometry and therefore distinguishes the programs.
+
+\subsection{Logic, algebra, and geometry (2022 and 2026)}
+
+Two further papers in the Murfet-Troiani lineage, both cited in footnote 14 of Furman's post ``Deep learning as program synthesis'' (LessWrong, 20 January 2026), develop the algebra-geometry bridge more explicitly.
+
+\textbf{Murfet and Troiani, ``Elimination and Cut-Elimination in Multiplicative Linear Logic''} (arXiv:2207.10871, 2022) associates polynomial ideals to linear-logic proof structures. The cut-elimination procedure of linear logic, the process of normalising a proof by removing intermediate steps, corresponds to Buchberger's algorithm for computing Gr\"{o}bner bases: a procedure for simplifying a polynomial ideal to a canonical form. This is the algebra-logic dictionary: the combinatorics of proof normalisation is the combinatorics of ideal reduction.
+
+\textbf{Murfet and Troiani, ``Linear Logic and the Hilbert Scheme''} (arXiv:2502.08911, \emph{Mathematical Structures in Computer Science} 2026) provides the geometric semantics for shallow multiplicative exponential linear logic (MELL): cut-equivalent proofs determine isomorphic schemes. The \emph{Hilbert scheme} is a moduli space of subschemes of projective space; its points parametrise ideals (equivalently, the zero sets they cut out, together with their algebraic structure). By mapping proofs to points of the Hilbert scheme, cut-equivalent proofs are identified with the same point, isomorphic schemes, while non-cut-equivalent proofs that compute the same function map to distinct points. This is the logic-geometry bridge: proof identity is scheme isomorphism.
+
+This is the source of the vocabulary, schemes, projective, Hilbert scheme, that appeared without context in the room's discussion.
+
+\subsection{Programs as singularities (2025)}
+
+The synthesis paper is:
+
+\textbf{Murfet and Troiani, ``Programs as Singularities''} (arXiv:2504.08075, April 2025). It assembles the algebraic-geometry lineage and connects it directly to singular learning theory. The paper:
+
+\begin{enumerate}
+\item embeds Turing machine codes into a smooth parameter space, constructing a potential whose critical points are the machines (following Clift, Murfet, Wallbridge 2021);
+\item shows that the Taylor expansion at each singularity, the coefficients of the Taylor series of the potential around the critical point, encodes the machine's internal structure, including its state-transition table and tape organisation;
+\item demonstrates that two algorithms computing the same function but with different internal structure sit at singularities of \emph{different geometry}: different RLCT, different Taylor expansion, different resolution structure;
+\item connects the Hessian eigenvectors at each singularity to \emph{computational pathways}, directions in parameter space that correspond to distinct branches of the machine's computation tree.
+\end{enumerate}
+
+\begin{keybox}
+\textbf{The central result of Murfet and Troiani (arXiv:2504.08075):} Two algorithms that compute the same function but implement it differently sit at singularities of different geometry. The loss/likelihood value is identical at both. The Bayesian posterior distinguishes them, because it is governed by the RLCT and the local Taylor structure of the singularity, not by the function value. A ``program'' is therefore identified with the \emph{geometry of the parameter-function map around the parameter}, not with the function it realises.
+\end{keybox}
+
+\section{Hessian Eigenvectors as Computational Pathways}
+
+The statement that ``Hessian eigenvectors at the singularity correspond to distinct computational pathways'' is the quadratic entry point to the singularity, and it is real. Here is the precise sense in which it is true, and the precise sense in which it is insufficient.
+
+At a critical point $w^*$ (a local minimum or saddle of the potential $K$), the Hessian $H = \nabla^2 K(w^*)$ is the leading term in the Taylor expansion
+\[
+K(w^* + \delta) = \frac{1}{2} \delta^\top H \delta + O(\|\delta\|^3).
+\]
+The eigenvectors of $H$ with nonzero eigenvalues are the directions along which $K$ grows quadratically; the eigenvectors with zero eigenvalues are the flat directions, the null space of $H$, which coincides with the tangent space of $W_0$ at $w^*$ if $w^*$ is a smooth point of $W_0$.
+
+For a Turing machine embedded in smooth parameter space (as in Clift, Murfet, Wallbridge 2021), the potential $K$ is constructed so that each Turing machine's critical point has a Hessian whose eigenvector structure reflects the machine's branching structure: eigenvectors with large eigenvalues correspond to directions that strongly distinguish the current machine from nearby configurations, while the zero-eigenvalue directions correspond to the machine's internal symmetries (relabellings of states that do not affect the computation). Different machines have different Hessian eigenvector structures, and in favourable cases these can be read as ``branches of computation.''
+
+\begin{flagbox}
+The Hessian eigenvector story has a ceiling. It is the quadratic approximation, and at a singularity the quadratic term itself may vanish or have higher-order degeneracy. The full program identity lives in the RLCT and the resolution structure of the singularity, data that are invisible to eigenvalue-counting. Specifically:
+\begin{itemize}
+\item The FIM equals $\jac^\top H_{\text{out}} \jac$ and is therefore a second-order object; it counts independent directions at smooth points but gives no information at singular points where the quadratic form degenerates.
+\item The LLC (Lau, Furman, Wang, Murfet, Wei, arXiv:2308.12108) equals $d/2$ exactly when the FIM is full-rank and departs from $d/2$ precisely at singularities, measuring the higher-order volume scaling that eigenvectors cannot see.
+\item Two programs with identical Hessian eigenvector structure at their respective singularities may still be distinguished by their RLCT and higher-order Taylor coefficients.
+\end{itemize}
+So the eigenvector picture is the right \emph{starting point} and the wrong \emph{endpoint}.
+\end{flagbox}
+
+\section{Same Function, Different Singularity Geometry, Different Program}
+
+We now state the main conceptual result precisely, with its consequences.
+
+\subsection{The problem with function-level identification}
+
+Classical machine learning identifies a model with the function it computes. Two weight vectors $w$ and $w'$ are considered equivalent if $f_w = f_{w'}$: they produce the same output on every input. Model selection, generalisation bounds, and capacity measures are all defined in terms of function classes, sets of input-output maps.
+
+This identification is natural for a purely predictive goal: if all you care about is what the network outputs, the internal computation is irrelevant. But it is the wrong identification for at least two purposes:
+
+\begin{enumerate}
+\item \textbf{Bayesian model selection.} The Bayesian posterior does not merely ask which function fits the data; it integrates over the neighbourhood of the parameter in parameter space, weighting by the prior. Two weight vectors that produce the same function but live in neighbourhoods of different geometry receive different posterior weight, because the volume of the neighbourhood depends on the RLCT of the singularity, not on the function value.
+
+\item \textbf{Generalisation under distribution shift.} Two networks that compute the same function on the training distribution may implement that function by different internal programs, which generalise differently under distributional shift. The program that uses compositional structure generalises correctly to new compositions; the program that memorised training examples does not. Distinguishing them requires looking at the singularity geometry, not the function.
+\end{enumerate}
+
+\subsection{The formal distinction}
+
+At a singularity $w^*$ of $W_0$, the local geometry is characterised by:
+
+\begin{itemize}
+\item the \textbf{RLCT} $\rlct(w^*)$ and its multiplicity $m(w^*)$, which determine the Bayesian model selection penalty for the local phase;
+\item the \textbf{resolution structure}: the sequence of blow-ups required to desingularise $W_0$ near $w^*$, which encodes the combinatorial type of the singularity;
+\item the \textbf{local Taylor expansion} of $K$ at $w^*$, whose coefficients (beyond the quadratic term) carry the machine's internal structure in the Murfet-Troiani encoding.
+\end{itemize}
+
+Two weight vectors $w^*$ and $w^{**}$ with $f_{w^*} = f_{w^{**}}$ (same function) but different RLCT, resolution structure, or higher-order Taylor coefficients are distinct singularities. They represent different \emph{programs}, different implementations of the same input-output behaviour.
+
+\begin{anglebox}
+A program is an equivalence class of parameter vectors under the relation: $w \sim w'$ if and only if they lie at singularities of the same local geometry (same RLCT, same multiplicity, isomorphic resolution structure, matching Taylor expansion). This is strictly finer than the function-equivalence relation $w \approx w'$ defined by $f_w = f_{w'}$. Every program realises a unique function; multiple programs may realise the same function.
+\end{anglebox}
+
+\subsection{What distinguishes two implementations}
+
+The discriminating data between two implementations of the same function is not an ADE label (the classical A-D-E or du Val classification of surface singularities) but the following invariants:
+
+\begin{enumerate}
+\item The \textbf{RLCT $\rlct$ and its multiplicity}: these are birational invariants of the singularity, computed after resolution. They determine the free energy penalty $F_n \approx nL_n(w^*) + \rlct \log n - (m-1) \log \log n + O(1)$ (Watanabe's formula, where $L_n$ is the empirical loss and $m$ is the multiplicity). Two singularities with different $(\rlct, m)$ receive different Bayesian evidence even at identical loss.
+\item The \textbf{resolution structure}: the combinatorial pattern of exceptional divisors produced by blowing up. This is richer than the RLCT alone and encodes more of the singularity's type.
+\item The \textbf{local Taylor/Hessian structure}: the coefficients of $K$ around $w^*$, which in the Murfet-Troiani encoding are related to ``error syndromes'', combinations of parameter perturbations that expose or conceal the machine's state-transition structure.
+\end{enumerate}
+
+\begin{flagbox}
+Do not reduce ``classification of singularities'' here to the classical ADE/du Val/Arnold classification of isolated hypersurface singularities. The ADE classification applies to a specific geometric setting (two-dimensional quotient singularities, or isolated singularities of surfaces in $\mathbb{C}^3$) that is not the right context for the Murfet-Troiani programme. The relevant invariants are the RLCT with its multiplicity and the resolution structure, in the real-analytic setting appropriate to statistical models. Any ADE claim in this context should be treated as unverified.
+\end{flagbox}
+
+\section{The Safety Implication}
+
+The distinction between function and program has a direct consequence for alignment.
+
+A narrow fine-tuning intervention, adjusting only a small subset of weights, or training on a small dataset that covers only a restricted distribution, can move the parameter vector from one singularity to another singularity with the same function value on the training support but different singularity geometry. On the training distribution, the two networks are indistinguishable. On out-of-distribution inputs, they may behave very differently, because they implement different programs that happen to agree within the training manifold.
+
+This is a formalisation of the \emph{emergent misalignment} phenomenon: a network fine-tuned on a narrow distribution to be helpful on training inputs may have been moved, in singularity space, to a program whose out-of-distribution behaviour is misaligned, with no detectable change in training-set performance.
+
+\begin{keybox}
+Same function on the training distribution, different singularity geometry: different program, potentially different alignment. The question ``which program did the network learn'' is not an abstract mathematical question. It is the safety-relevant question that function-level evaluation cannot answer. Singular learning theory, and the Murfet-Troiani programme specifically, provide the geometric framework for asking and potentially answering it.
+\end{keybox}
+
+Furman makes this point informally in ``Deep learning as program synthesis'' (LessWrong, 20 January 2026): programs are not sharp regions of parameter space (smoothness dissolves any sharp boundary); the structure lives in the \emph{degeneracies}, which singular learning theory and algebraic geometry study systematically. The RLCT and the local singularity geometry are the invariants that carry program identity.
+
+\section{The People and the Papers}
+
+The programme described in this chapter is the work of a tight group centred at the University of Melbourne and Timaeus Research.
+
+\begin{itemize}
+\item \textbf{Daniel Murfet} (University of Melbourne and Timaeus; therisingsea.org; organiser of the metauni SLT seminar) is the author or co-author of all the core papers and the originator of the singular learning theory approach to deep learning.
+\item \textbf{Will Troiani} (now Timaeus Research Scientist, Theory, on the ARIA ``Mathematics for Safe AI'' programme) is Murfet's co-author on the algebraic-geometry-linear-logic programme and the subject of the PhD thesis \emph{Algebraic Geometry and Linear Logic} (University of Melbourne, 2024, supervised by Murfet and Seiller), which serves as the umbrella for the Murfet-Troiani arXiv papers.
+\item \textbf{James Clift} (former Melbourne student) is co-author of the 2017, 2018, and 2021 papers that provide the logical and geometric foundations.
+\item \textbf{Jake Wallbridge} is a co-author of Clift, Murfet, Wallbridge (2021).
+\end{itemize}
+
+For reference, the complete citation list for the lineage discussed in this chapter is as follows.
+
+\begin{enumerate}
+\item Clift, J.\ and Murfet, D. ``Cofree coalgebras and differential linear logic.'' arXiv:1701.01285, 2017.
+\item Clift, J.\ and Murfet, D. ``Derivatives of Turing machines in Linear Logic.'' arXiv:1805.11813, 2018.
+\item Clift, J., Murfet, D., and Wallbridge, J. ``Geometry of Program Synthesis.'' arXiv:2103.16080, 2021.
+\item Murfet, D.\ and Troiani, W. ``Elimination and Cut-Elimination in Multiplicative Linear Logic.'' arXiv:2207.10871, 2022.
+\item Murfet, D.\ and Troiani, W. ``Linear Logic and the Hilbert Scheme.'' arXiv:2502.08911, \emph{Mathematical Structures in Computer Science}, 2026.
+\item Murfet, D.\ and Troiani, W. ``Programs as Singularities.'' arXiv:2504.08075, 2025.
+\end{enumerate}
+
+The surrounding singular learning theory context (the LLC and its estimator) is developed in:
+
+\begin{itemize}
+\item Lau, E., Furman, Z., Wang, R., Murfet, D., and Wei, S. ``The Local Learning Coefficient: A Singularity-Aware Complexity Measure.'' arXiv:2308.12108, AISTATS 2024.
+\item Furman, Z.\ and Lau, E. ``Estimating the Local Learning Coefficient at Scale.'' arXiv:2402.03698, 2024.
+\item Wei, S., Murfet, D.\ et al.\ ``Deep Learning is Singular, and That's Good.'' arXiv:2010.11560, 2020.
+\end{itemize}
+
+\section{Putting It All Together: From Eigenvectors to Singularities to Programs}
+
+We can now trace the complete chain, starting from where the room arrived and extending it to where the theory actually lives.
+
+\textbf{Step 1: Parameter space has flat directions.} The map $\pmap \colon \params \to \mathcal{F}$ is non-injective: many distinct parameter settings implement the same function. The level sets of $\pmap$ are therefore positive-dimensional, and along the directions tangent to a level set the implemented function does not change at all. These are the flat directions the room first met as the zero eigenvectors of the Fisher information matrix.
+
+\textbf{Step 2: Flat directions are singularities.} Where $\pmap$ is degenerate, its Jacobian $\jac$ drops rank, and so does the Fisher information $\fisher \approx \jac^\top \jac$. A statistical model whose Fisher information is rank-deficient on a positive-dimensional set is, in Watanabe's precise sense, a \emph{singular} model. The flat directions are not a numerical nuisance to be regularised away; they are the defining geometric feature of the model, and the set on which they live is an algebraic variety, the singular locus.
+
+\textbf{Step 3: The shape of the singularity is measured by the RLCT.} A rank count alone cannot distinguish a gently degenerate valley from a sharply pinched one. The real log canonical threshold $\rlct$ does: it is the volume-scaling exponent of the loss sublevel sets, an effective dimension that is smaller, the more degenerate the singularity. Lower $\rlct$ means more flat directions, a simpler function, and, through the free energy $F_n \approx n L_n + \rlct \log n$, a region the posterior prefers.
+
+\textbf{Step 4: The type of the singularity encodes the program.} This is the step the room had not yet taken, and it is where the theory actually lives. Two parameter settings can compute the same function through genuinely different internal mechanisms, and those mechanisms correspond to different local analytic geometries of the singular locus. Murfet and Troiani (``Programs as Singularities,'' arXiv:2504.08075, 2025) make this precise: a computational structure realised by the network appears as a specific normal form of the singularity, and functionally equivalent but structurally different solutions sit at singularities of different type, carrying different learning coefficients. The singularity is not merely where the model is degenerate; it is a fingerprint of \emph{which program} the degeneracy implements.
+
+\textbf{Step 5: Training is a walk between singularities.} Because the posterior is governed by the free-energy trade-off between accuracy ($n L_n$) and degeneracy ($\rlct \log n$), the solution that dominates changes as $n$ grows. Training does not slide smoothly to a single minimum; it passes through a sequence of singularities of decreasing free energy, each a phase transition at which a new piece of program structure is acquired. This is the stagewise-development picture, and it is the dynamical shadow of the static geometry of Steps 1 through 4.
+
+\begin{keybox}{Programs as Singularities}
+The flat directions of a singular model form an algebraic variety; the $\rlct$ measures how degenerate it is; the local type of the singularity records which program the network implements; and training is a walk between singularities of decreasing free energy. Two networks computing the same function by different programs are two different singularities, and that difference, invisible to the loss value, is exactly what a safety-relevant theory must be able to see.
+\end{keybox}

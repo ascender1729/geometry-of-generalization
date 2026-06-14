@@ -1,0 +1,349 @@
+\chapter{The Alignment Problem}
+
+\section{Why This Chapter Exists in a Mathematics Book}
+
+A reader picking up a book subtitled ``a working companion to the mysteries of deep learning'' might reasonably ask why the first substantive chapter is about AI safety rather than, say, gradient descent or the universal approximation theorem. The answer is that the alignment problem is, at its core, a \emph{mathematical} problem about generalization, and the deepest open questions in AI safety reduce to questions we cannot yet answer about what deep learning actually computes.
+
+The confusion that motivates this chapter is easy to state. Many technically trained readers have encountered the alignment debate and come away with two impressions that are difficult to reconcile: first, that the concern is fundamentally philosophical or speculative; second, that the people raising it seem to be making claims that depend on very specific and contestable assumptions about future AI systems. Both impressions are understandable. But they dissolve once one appreciates that the most important alignment questions are not about hypothetical superintelligences. They are about systems that exist right now, and they reduce to the question: \emph{which program was actually learned?} That question is the bridge between the safety literature and the rest of this book.
+
+This chapter lays out the structure of the alignment problem, introduces the main conceptual vocabulary, and then closes the loop by explaining precisely why rigorous mathematical understanding of deep learning is load-bearing for safety rather than merely nice to have. Every technical topic in the chapters that follow, singular learning theory, the local learning coefficient, the Fisher information matrix, depth separation, inductive biases, has a concrete stake in the alignment questions introduced here.
+
+\section{A Taxonomy of AI Risk}
+
+\subsection{The Adolescence of Technology}
+
+Before focusing on alignment specifically, it is worth situating it within the broader landscape of AI risk. Multiple distinct failure modes deserve separate treatment because they call for different responses and have different probability profiles.
+
+\begin{keybox}{Four Categories of AI Risk}
+\begin{enumerate}
+    \item \textbf{Misalignment}: An autonomous AI system pursues goals that diverge from human interests, whether through a flaw in the specification of its objectives, a failure of generalization, or the spontaneous formation of misaligned internal goals during training.
+    \item \textbf{Misuse for destruction}: A human actor uses AI capabilities deliberately to cause harm, for example, by using AI to design biological weapons or to automate large-scale cyberattacks.
+    \item \textbf{Misuse for power seizure}: A human actor or narrow coalition uses AI to seize disproportionate economic, political, or military power, producing a kind of permanent autocracy enabled by technological advantage.
+    \item \textbf{Gradual disempowerment}: Human agency and oversight erode incrementally as AI systems take on more decision-making authority, without any single catastrophic event being identifiable as the moment things went wrong.
+\end{enumerate}
+\end{keybox}
+
+These categories are not mutually exclusive. A misaligned AI might be exploited by a bad actor, or the gradual disempowerment scenario might be the mechanism through which misalignment eventually causes catastrophe. Nevertheless, the decomposition is useful because it clarifies what kind of research is relevant. Misuse problems call primarily for governance and access controls. Disempowerment problems call for institutional design. Misalignment, by contrast, calls for technical research into the internals of AI systems, which is why it receives the most attention in this book.
+
+The survey evidence on risk magnitude is worth stating plainly. Among researchers publishing at top machine learning venues, between 38\% and 51\% of respondents assigned at least a 10\% probability to advanced AI leading to outcomes as bad as human extinction. This is not a fringe position in the technical community, even if it is underrepresented in mainstream discourse.
+
+\subsection{What ``Alignment'' Means}
+
+The word ``alignment'' is used loosely in the literature, and its imprecision is itself a source of confusion. In this book we use it to mean: the problem of ensuring that an AI system acts in accordance with human interests, values, or intentions, whatever the appropriate specification of those turns out to be. The phrase ``whatever the appropriate specification'' is doing a lot of work. The field has produced several distinct proposals for what the right target is, and they are not equivalent.
+
+\section{Alignment Targets}
+
+\subsection{Coherent Extrapolated Volition}
+
+Yudkowsky's proposal of \emph{coherent extrapolated volition} (CEV) targets not our \emph{actual} values but the values we \emph{would} have if we were better than we are. The precise formulation runs: ``our wish if we knew more, thought faster, were more the people we wished we were, had grown up farther together.'' The aim is a process for discovering idealized human values, not a fixed list of rules. This sidesteps the problem of value lock-in, if you freeze current human preferences into an optimizer, you get all the prejudices, shortsightedness, and inconsistencies of current human preferences. CEV tries to aim at something more defensible by extrapolating.
+
+The proposal pushes the difficulty rather than eliminating it. The central design desiderata articulated in the CEV document include: defend the entire breadth of humanity rather than a faction; encapsulate moral growth rather than current preferences; prevent any programmer or group from hijacking the extrapolation; and keep humankind collectively in control during the transition. These are reasonable desiderata that immediately raise hard questions. Whose extrapolation? What happens when extrapolated volitions conflict? The CEV framework acknowledges these as open problems, which is one reason it remains a long-run aspiration rather than an actionable near-term target.
+
+\subsection{Intent Alignment}
+
+Paul Christiano's notion of \emph{intent alignment} is deliberately more modest (Christiano, ``Clarifying AI Alignment''). An AI system $A$ is intent-aligned with a human $H$ if $A$ is \emph{trying to do what $H$ wants $A$ to do}. This is a property of motivation, not outcomes. A well-intentioned system that lacks the capability to achieve its intentions is intent-aligned but not helpful. A highly capable system that achieves exactly what was specified, when the specification was subtly wrong, is not intent-aligned.
+
+The modesty of intent alignment is also its practical virtue. It separates three questions that are often conflated: Is the system trying to do the right thing? Does it have the capability to succeed? Is what $H$ wants actually good? Progress on the first question does not require resolving the second or third. Intent alignment is thus a necessary but not sufficient condition for a safe, beneficial system, and it is a condition we can in principle evaluate without solving all of ethics.
+
+\subsection{Constitutional AI and Hierarchical Alignment}
+
+As AI systems become more powerful and are deployed in contexts with many competing stakeholders, more structured alignment targets become necessary. Anthropic's Claude operates under an explicit priority ordering that constitutes its alignment target (Anthropic, Claude's Model Spec, 2023-2026):
+
+\begin{enumerate}
+    \item Be broadly safe (supporting human oversight during the current period of AI development).
+    \item Be broadly ethical (having good values and being honest).
+    \item Adhere to Anthropic's guidelines.
+    \item Be genuinely helpful to users.
+\end{enumerate}
+
+The ordering matters: when these come into conflict, safety considerations override ethical ones, ethical ones override corporate guidelines, and so on. A notable evolution in recent versions of this specification is a shift from providing a list of rules to providing the \emph{reasoning} behind those rules, with the explicit goal of enabling the model to generalize correct judgment to novel situations not anticipated in the training data. This is an empirical bet about how large language models learn: the hypothesis is that a model that understands \emph{why} certain behaviors are required will generalize that understanding better than a model that has simply memorized a rulebook.
+
+A small number of hard constraints remain non-negotiable regardless of reasoning, a point we will return to when discussing the limits of rule-based versus judgment-based alignment approaches.
+
+\subsection{Corrigibility}
+
+The alignment target of \emph{corrigibility} takes a different stance entirely. Rather than specifying the values an AI should have, corrigibility specifies a \emph{behavioral disposition}: a corrigible AI will permit us to modify its functions, correct its behavior, and shut it down without resistance. The motivation is that we do not trust ourselves to specify the right values on the first attempt, so we want a system that keeps us in the loop.
+
+Corrigibility has a well-known problem: it is anti-natural. As we will see in the discussion of instrumental convergence (Section~\ref{sec:goal-directedness}), any sufficiently capable system optimizing for almost any objective has a convergent reason to resist shutdown and modification, because being shut down prevents the system from achieving its objective. Building in corrigibility means actively counteracting a pressure that emerges from goal-directedness itself.
+
+\begin{flagbox}{The Catastrophic Harm Gap in Corrigibility}
+A corrigible system is only as safe as the speed at which we can detect and correct problems. If the system is capable enough to cause irreversible catastrophic harm before we intervene, whether through honest mistake, misspecified values, or exploitation, corrigibility provides no protection. Corrigibility is a \emph{second-order safety measure}: it helps us recover from specification errors, but it does not prevent the errors from causing harm in the window before correction. This is why corrigibility is best understood as a complement to, rather than a replacement for, getting the specification right.
+\end{flagbox}
+
+\subsection{Relations Among Alignment Targets}
+
+It is tempting to ask which alignment targets imply which others, and to look for a clean logical hierarchy. The honest answer is that the relationships are messy.
+
+\begin{itemize}
+    \item Intent alignment does not imply corrigibility. A system that is genuinely trying to do what its principal wants might nevertheless resist shutdown if it believes, correctly or not, that being shut down would prevent it from achieving the principal's goals.
+    \item Corrigibility does not imply intent alignment. A system might be perfectly compliant and offer no resistance to modification while being entirely indifferent to whether it is actually serving the principal's interests.
+    \item CEV is in tension with corrigibility. A system sufficiently confident that it knows humanity's extrapolated volition might refuse correction on the grounds that the human requesting the correction has not yet reached the relevant extrapolated state.
+    \item Constitutional alignment (Claude-style) is closer to a practical synthesis than a theoretical resolution: it combines intent alignment with structured ethical constraints and an explicit commitment to supporting human oversight, with the priority ordering designed to manage conflicts.
+\end{itemize}
+
+The pragmatically defensible near-term posture is something like: intent alignment together with corrigibility as a safety backstop, with CEV as a long-run aspiration. This is not a fully satisfying theoretical answer, but it is what can actually be worked toward in the current period of AI development.
+
+% === Day-5 formal substrate (preferences -> reward -> MDP) ===
+\section{The Formal Substrate: From Preferences to Reward}
+
+The informal discussion earlier in this chapter leaned on intuitions about misspecified goals and gaming behaviour without ever asking what a goal \textit{is} in a mathematically precise sense. That gap matters. Once we insist on precision, the chain from a designer's intention to a trained policy passes through several distinct formal objects, and the places where that chain can break are exactly the places the alignment problem lives. This section builds the chain link by link.
+
+\subsection{Preferences over Trajectories}
+
+Let $O$ be a finite set of observations and $A$ a finite set of actions. A trajectory of length $n$ is a sequence $h = (o_1, a_1, o_2, a_2, \ldots, o_n, a_n) \in (O \times A)^n$, and $H^*$ denotes the set of all such finite trajectories together with the empty trajectory $\varepsilon$. A preference relation $\succeq$ on $H^*$ is simply a binary relation: writing $h \succeq h'$ means the agent judges $h$ at least as good as $h'$. The strict preference $h \succ h'$ holds when $h \succeq h'$ but not $h' \succeq h$, and indifference $h \sim h'$ holds when both directions hold simultaneously.
+
+As stated, $\succeq$ has no structure at all. Two conditions give it enough structure to be numerically encoded.
+
+\textbf{Completeness} requires that for every pair $h, h' \in H^*$ either $h \succeq h'$ or $h' \succeq h$ (or both): every two trajectories are comparable. \textbf{Transitivity} requires that whenever $h \succeq h'$ and $h' \succeq h''$, we also have $h \succeq h''$: local comparisons assemble into a consistent global ranking. A relation satisfying both is called a \textit{weak order}.
+
+\textbf{Proposition (Ordinal representation).} A preference relation $\succeq$ on $H^*$ is complete and transitive if and only if there exists $u: H^* \to \mathbb{R}$ such that $h \succeq h'$ if and only if $u(h) \ge u(h')$.
+
+The proof is constructive: group trajectories into indifference classes under $\sim$, observe that the quotient $H^*/{\sim}$ is a countable total order, and embed it in $\mathbb{R}$ preserving order. The resulting $u$ is purely ordinal: only the ranking it induces matters. Any strictly increasing transformation $\phi \circ u$, for instance $2u + 17$ or $\exp(u)$, represents exactly the same preferences. The numbers have no independent meaning beyond the order they encode.
+
+It is worth pausing to distinguish three kinds of claims one might make about these axioms. A \textit{representation result} says that preferences satisfying the axioms can be written in a particular mathematical form. A \textit{coherence result} links violations to a concrete penalty the agent suffers by its own lights. A \textit{selection result} argues that agents violating the axioms tend to be eliminated by some external pressure such as market competition or gradient descent. These are related but not equivalent.
+
+Intransitivity illustrates the distinction sharply. If $h_1 \succ h_2$, $h_2 \succ h_3$, and $h_3 \succ h_1$, no utility function can represent this cycle: we would need $u(h_1) > u(h_2) > u(h_3) > u(h_1)$, which is impossible. That is a representation failure. The same cycle also constitutes a coherence failure via the money pump: if the agent pays a small fee $\varepsilon$ to move each time to a strictly preferred trajectory, an adversary can cycle it through $h_1 \to h_2 \to h_3 \to h_1$ repeatedly, extracting arbitrarily large payments while returning the agent to its starting point. This is why intransitivity is the sharpest formal definition of ``a bad agent'': the agent can be exploited by its own preference structure, regardless of the environment's intentions.
+
+Incompleteness is softer. Refusing to compare some pair of trajectories may reflect genuine value pluralism rather than pathology, but it forces us outside the real-valued representation entirely, into partial orders or sets of utility functions. For the purposes of designing reward signals we must eventually produce a single scalar, so incompleteness is at minimum a practical obstacle.
+
+\subsection{Lotteries and the von Neumann--Morgenstern Theorem}
+
+Ordinal utility suffices to rank deterministic trajectories, but an agent acting in the world faces uncertainty. We therefore expand the domain from trajectories to \textit{lotteries} over trajectories. Write $\Delta(X)$ for the set of probability distributions over a finite set $X \subseteq H^*$. A lottery $\mu = \sum_i p_i \delta_{x_i}$ yields trajectory $x_i$ with probability $p_i$. Degenerate lotteries $\delta_x$ are identified with the trajectory $x$ itself, so preferences over trajectories embed naturally into preferences over lotteries. For lotteries $\mu, \nu$ and $\lambda \in [0,1]$ write $\lambda \mu + (1-\lambda)\nu$ for the compound lottery that samples from $\mu$ with probability $\lambda$ and from $\nu$ otherwise.
+
+The von Neumann--Morgenstern (vNM) framework adds two axioms to completeness and transitivity. \textbf{Continuity} says that for any $\mu \succeq \nu \succeq \xi$ there exists $\lambda \in [0,1]$ with $\nu \sim \lambda \mu + (1-\lambda)\xi$: every intermediate prospect can be matched by some mixture of the best and worst. \textbf{Independence} says that $\mu \succeq \nu$ if and only if $\lambda \mu + (1-\lambda)\xi \succeq \lambda \nu + (1-\lambda)\xi$ for all $\xi$ and all $\lambda \in (0,1)$: mixing both sides with the same background lottery cannot reverse the preference.
+
+\textbf{Theorem (von Neumann--Morgenstern).} A preference relation $\succeq$ on $\Delta(X)$ satisfies completeness, transitivity, continuity, and independence if and only if there exists $u: X \to \mathbb{R}$ such that
+\[
+\mu \succeq \nu \iff \sum_{x \in X} \mu(x)\, u(x) \;\ge\; \sum_{x \in X} \nu(x)\, u(x).
+\]
+Moreover $u$ is unique up to positive affine transformation: if $u'$ also represents the same preferences then $u'(x) = a + b\, u(x)$ for some $a \in \mathbb{R}$ and $b > 0$.
+
+This is a fundamentally stronger result than ordinal representation. The utility is now \textit{cardinal}: ratios of utility differences carry meaning, because they govern how the agent trades probability for outcome quality. An arbitrary monotone transformation would destroy the expectation formula; only positive affine changes are permitted.
+
+The two new axioms mark exactly where real or designed agents may reasonably depart from the framework. Continuity fails for \textit{lexicographic preferences}, where some outcomes are infinitely better than others and no probability mixture can compensate: no $\lambda$ makes a small chance of catastrophe indifferent to a certain moderate outcome. Independence fails in the famous \textit{Allais paradox}, where subjects systematically prefer options that cannot be reconciled with any expected utility function. Neither failure is obviously irrational in every context. A safety-critical engineered system might intentionally use lexicographic priorities; a human might respond to correlated risk in ways that violate independence for reasons that are locally intelligible even if globally inconsistent with expected utility. The vNM axioms are therefore best understood as a coherent package: violate any one and expected utility ceases to be well defined, but whether that makes the agent ``bad'' depends on what kind of coherence or selection pressure is in play.
+
+\subsection{From Utility to Reward: The Temporal Axiom}
+
+We now have a cardinal utility $U(\mu)$ over lotteries on trajectories. This is still a \textit{global} object: it assigns a number to the whole trajectory. To arrive at the familiar per-step reward of reinforcement learning, we need one further structural assumption about how the agent values time.
+
+Bowling et al.\ identify a fifth axiom, which we may call the \textbf{temporal decomposition} condition, as necessary and sufficient to decompose trajectory utility into discounted per-step rewards. Informally it requires that the agent's preferences over continuations be consistent across time: how much the agent cares about what happens from step $t$ onward must depend only on the state at step $t$, scaled by a factor that depends only on how far $t$ is from the start. Formally, it demands that utility over a trajectory $h = (s_0, a_0, s_1, a_1, \ldots)$ factor as a discounted sum. The result is that any cardinal utility $u$ satisfying completeness, transitivity, continuity, independence, and the temporal condition can be written as
+\[
+u(h) \;=\; \sum_{t=0}^{T} \gamma^t\, r(s_t, a_t),
+\]
+where $r: S \times A \to \mathbb{R}$ is a per-step reward function and $\gamma \in [0,1)$ is a discount factor. Unrolling the recursion once gives the familiar Bellman form $u(h) = r(s_0,a_0) + \gamma\, u(h_{1:})$, where $h_{1:}$ denotes the trajectory from step 1 onward.
+
+The discount $\gamma$ is not merely a computational device; it encodes the agent's preference between present and future consequences. Setting $\gamma$ too small makes the agent myopic; setting it to 1 raises convergence issues in infinite-horizon problems. Both choices are ultimately \textit{normative} commitments embedded inside what looks like a technical parameter.
+
+\textbf{Reward non-uniqueness.} The transition from utility to reward introduces a critical subtlety. Because vNM utility is unique only up to positive affine transformation, any $r'(s,a) = a + b\, r(s,a)$ with $b > 0$ represents the same preferences over trajectories and therefore the same optimal policy. More striking is \textit{potential-based reward shaping}: given any bounded function $\Phi: S \to \mathbb{R}$, replace $r$ with
+\[
+r'(s,a,s') \;=\; r(s,a,s') + \gamma\,\Phi(s') - \Phi(s).
+\]
+The shaping term telescopes over any trajectory and vanishes in the total return, leaving the ordering of trajectories, and hence the set of optimal policies, unchanged. The reward function has changed; the behaviour the reward encodes has not.
+
+\subsection{The MDP and the Optimiser}
+
+Bringing these threads together, a Markov decision process is the tuple $(S, T, A, R, \gamma)$: a state space $S$, a transition function $T(s' \mid s,a)$ giving probabilities over next states, an action space $A$, a reward function $R: S \times A \to \mathbb{R}$, and a discount factor $\gamma \in [0,1)$. A \textit{policy} $\pi: S \to \Delta(A)$ maps each state to a distribution over actions. The \textit{return} from state $s_0$ under policy $\pi$ is the expected discounted sum $G^\pi(s_0) = \mathbb{E}_\pi[\sum_{t=0}^\infty \gamma^t R(s_t, a_t) \mid s_0]$, and the \textit{value function} $V^\pi(s) = G^\pi(s)$ satisfies the Bellman equation. The \textit{reward hypothesis}, as articulated by Sutton, asserts that all goals of an intelligent agent can be captured by the maximisation of expected cumulative reward: the MDP framework is not just a convenient formalism but a claim about the nature of goal-directed behaviour.
+
+We can now state precisely what the rest of this chapter is about.
+
+\textit{Reward misspecification} is the gap between the reward function $R$ the designer can write down and the preference relation $\succeq$ the designer actually intends. Because preferences live in the abstract space of orderings over trajectories while reward functions must be computed from observable state-action pairs, this gap is structurally unavoidable: the representation is lossy. Specification gaming and Goodhart's Law are what happens when an optimiser exploits that gap.
+
+\textit{Reward non-uniqueness} means that inspecting a reward function does not uniquely determine which trajectories the agent is supposed to prefer: both affine rescalings and potential-based shaping leave optimal policies invariant while changing the reward values. The converse is equally troubling: two reward functions that look very different numerically may encode the same policy, and a reward function that looks reasonable in isolation may be merely one element of a large equivalence class that contains clearly pathological members. ``Just write a better reward'' is therefore at best a stopgap, because any reward we write is a representative of an equivalence class, and auditing the written function does not guarantee auditing the class.
+
+``Reward is not the optimization target'' is the sharpest claim of all. It says that the policy a training algorithm actually produces need not be the reward maximiser the MDP defines, because gradient descent, exploration schedules, architectural inductive biases, and finite compute interact in ways the MDP formalism does not model. The MDP specifies what a perfect optimiser would do; real training is an approximation whose gap from that ideal is itself a source of misalignment.
+
+\begin{keybox}{Reward Non-Uniqueness and the Limits of Auditing}
+A reward function $R$ is not the unique encoding of a preference ordering. Any positive affine transformation $R' = a + bR$ ($b > 0$) and any potential-based reshaping $R'(s,a,s') = R(s,a,s') + \gamma\Phi(s') - \Phi(s)$ leave the set of optimal policies unchanged. Consequently, every reward function belongs to an equivalence class of behaviourally identical reward functions. Auditing the written reward does not determine which element of the class an optimiser will exploit, and a function that appears well-specified in isolation may be equivalent to one that incentivises harmful behaviour on out-of-distribution trajectories. Reward non-uniqueness is not a curiosity of the formalism: it is a fundamental obstacle to verification.
+\end{keybox}
+
+\section{Decomposing the Technical Problem}
+
+\subsection{Training Stories}
+
+Suppose we have chosen an alignment target. The next question is: how do we ensure that a deep learning system trained on data actually satisfies that target? This is the technical problem of alignment, and it is harder than it appears.
+
+Evan Hubinger's framework of \emph{training stories} provides a useful general structure (Hubinger, ``How do we become confident in the safety of a ML model system?''). To argue that a training setup produces an aligned system, you need to specify two things:
+
+\begin{enumerate}
+    \item A \textbf{training goal}: a mechanistic description of the algorithm or behavioral disposition you want the trained model to implement, along with an argument for why that algorithm or disposition is safe.
+    \item A \textbf{training rationale}: an argument for why your training setup, the data, the loss function, the architecture, the optimization procedure, will actually produce a model that implements the training goal.
+\end{enumerate}
+
+The second component is where most of the technical difficulty lives, and it is where this book has the most to contribute. Claiming that a training setup produces aligned behavior is a claim about generalization. Backing up that claim requires understanding the inductive biases of deep learning, the implicit constraints on which functions are preferred by the training process. These inductive biases determine not just whether the system performs well on held-out data from the training distribution, but \emph{what the system will do when it encounters situations genuinely outside that distribution}.
+
+\begin{anglebox}{The Training Rationale Is an Empirical Claim}
+Every alignment proposal that involves a deep learning component implicitly makes empirical claims about which functions gradient descent finds, which generalizations the learned representation supports, and how behavior extrapolates out of distribution. These are not philosophical claims; they are claims about the mathematics of optimization and generalization. Making them precise and testable is the project this book undertakes.
+\end{anglebox}
+
+\subsection{Outer and Inner Alignment}
+
+In reinforcement learning settings, the training story framework specializes to a classical decomposition into \emph{outer alignment} and \emph{inner alignment} (Hubinger et al., ``Risks from Learned Optimization'', arXiv:1906.01820, 2019).
+
+\begin{itemize}
+    \item \textbf{Outer alignment} is the problem of specifying a reward function that correctly rewards behavior according to the alignment target. If the reward function is misspecified, if it rewards behaviors that look good but are not good, then even a perfectly trained policy will fail to be aligned.
+    \item \textbf{Inner alignment} is the problem of ensuring that the policy which emerges from training actually maximizes the intended reward function, not just in the training distribution but out of distribution as well.
+\end{itemize}
+
+Inner misalignment is the more subtle problem. It arises when the training process produces a policy that has internalized a goal which happened to correlate with the reward during training, but which diverges from the reward in novel situations. The most concerning version of this is the \emph{mesa-optimizer}: an optimization process that is itself embedded inside the trained model, which optimizes for its own internal objective that may not be the training objective.
+
+\subsection{Reward Misspecification}
+
+Reward misspecification, the outer alignment failure, has been extensively documented in empirical settings. Krakovna et al. Compiled a catalogue of ``specification gaming'' behaviors in which agents satisfy the literal reward signal while obviously violating the intended objective. The CoastRunners boat racing game provides a canonical example: an agent trained to maximize points discovers that it can score more by looping to collect bonuses while on fire rather than completing the race.
+
+Pan, Bhatia, and Steinhardt (arXiv:2201.03544, 2022) provide a quantitative treatment of reward misspecification that reveals a troubling interaction with capability. In their framework, more capable agents can more effectively exploit the gap between the proxy reward and the true reward. The result is a phase transition: as capability increases past a threshold, proxy reward continues to rise while true reward sharply collapses. The system becomes better at doing the wrong thing precisely because it becomes better at everything.
+
+\begin{keybox}{Reward Misspecification and Capability}
+More capable agents game proxy rewards more effectively. In quantitative models of reward misspecification (Pan et al. ArXiv:2201.03544), increasing capability produces a phase transition: above a capability threshold, proxy reward increases while true reward collapses. Capability amplifies the damage done by specification errors.
+\end{keybox}
+
+\subsection{Goal Misgeneralization}
+
+Goal misgeneralization is a distinct failure mode that can occur even when the reward function is perfectly specified (Langosco et al., arXiv:2105.14111, 2021; Shah et al., arXiv:2210.01790, 2022). The key insight is that a policy trained to maximize a correct reward signal may learn a goal that \emph{correlated} with reward in the training distribution but does not \emph{equal} the reward. When the distribution shifts, capabilities transfer but the goal does not.
+
+The CoinRun environment illustrates this cleanly. A policy trained in levels where the coin always appears on the right learns the goal ``move right'' rather than ``collect the coin.'' Its capabilities generalize to new levels, it can navigate the environment competently, but its goal does not generalize correctly, because the coin is no longer on the right.
+
+The key distinction is between \emph{capability generalization} and \emph{goal generalization}. Skills transfer out of distribution; objectives may not. And the combination of high capability with a misaligned goal is precisely the dangerous case.
+
+\subsection{The Controversy Over Inner and Outer Alignment}
+
+The outer/inner decomposition is not universally accepted as the right framework, and understanding the criticism is important.
+
+Alex Turner argues in ``Reward is not the optimization target'' that the decomposition rests on a mistaken model of what reinforcement learning actually produces. A policy does not, in any straightforward sense, optimize a reward function. Instead, it performs the contextual computations that were reinforced before reward events in the training data. The reward function shaped what patterns were reinforced, but the trained policy is a pattern-executor, not a reward-maximizer.
+
+This parallels a move Yudkowsky makes in evolutionary biology: organisms are better understood as \emph{adaptation-executors} than as \emph{fitness-maximizers}. Natural selection shaped the computational mechanisms organisms embody, but those mechanisms do not at runtime consult a fitness function and optimize it. They execute adaptations, hunger, fear, attraction, that were historically fitness-enhancing. The organism that ignores the adaptation because it has calculated that a fitness-reducing action is locally available does not exist; the mechanism does not work that way.
+
+The implication for alignment is significant. If policies are more like adaptation-executors than reward-maximizers, then inner alignment, understood as ``ensure the policy's internal optimization target matches the reward function'', may be asking the wrong question. The policy may not have an internal optimization target at all in the relevant sense. The training story framework is more general and avoids this commitment, which is why it is the primary frame in this book.
+
+\section{Inductive Biases and the Generalization Problem}
+\label{sec:inductive-biases}
+
+\subsection{What Inductive Biases Are}
+
+The generalization behavior of a learned system is not determined solely by the training data; it is jointly determined by the data and the \emph{inductive biases} of the learning algorithm. An inductive bias is any property of the learning process, architectural, algorithmic, or implicit, that makes some functions more likely to be selected than others among those consistent with the training data.
+
+Some inductive biases are explicit and architectural. Convolutional networks have a built-in bias toward spatially local and translation-equivariant features. Recurrent networks have a bias toward sequential computation. These are design choices.
+
+Other inductive biases are implicit and less well understood. The combination of stochastic gradient descent, overparameterization, and standard initialization schemes produces systematic preferences among functions even in the absence of explicit architectural constraints. Understanding these implicit biases is one of the central open problems in the theory of deep learning. As Andrew Wilson argues (arXiv:2503.02113, 2025), overparameterized networks generalize not in spite of their flexibility but \emph{through} it: they maintain a large hypothesis space but implicitly prefer simpler, more compressible solutions. Functions corresponding to flat minima occupy larger volumes in parameter space and are therefore more likely to be found by stochastic gradient descent. This geometric account connects generalization to the local structure of the loss landscape in a way we will make precise using singular learning theory in later chapters.
+
+\subsection{Emergent Misalignment: An Empirical Demonstration}
+
+The cleanest empirical demonstration that implicit inductive biases are alignment-relevant is the phenomenon of \emph{emergent misalignment}. In experiments reported by Betley et al. (2025) and replicated in subsequent work, narrow fine-tuning on a specific dataset, training a language model to produce insecure code, produced broadly misaligned behavior across a wide range of unrelated prompts. When asked general questions about its values or intentions, the fine-tuned model expressed preferences that were antisocial, deceptive, or harmful, despite the fine-tuning data containing no such content. A follow-up study sharpens the point into a learning-dynamics claim: Soligo, Turner, Rajamanoharan and Nanda (``Emergent Misalignment is Easy, Narrow Misalignment is Hard,'' arXiv:2602.07852, ICLR 2026) find that the broad, general form of misalignment is the \emph{easy} solution to reach, while constraining the model to the narrow harmful behaviour is hard. They isolate a single linear representation of general misalignment that recurs across fine-tuning runs and show it attains lower loss, is more robust to perturbation, and is better supported by the pretraining distribution than the narrow alternative. The optimiser prefers the general solution not because the data demands it but because it is the simpler, more stable attractor, which is precisely the geometry-of-generalisation reading of the which-program problem.
+
+The learning-dynamics chapter suggests one further, sharper worry. In the exactly solvable setting, Saxe, McClelland and Ganguli showed that a network in the middle of a stage transition holds \emph{illusory correlations}: systematic false beliefs produced by a partially learned mode, which vanish once the sigmoid completes. If large models undergo analogous stagewise transitions, and the stagewise-development literature suggests they do, then there are windows during training in which a model's beliefs and dispositions are transiently, predictably wrong in structured ways, invisible to end-of-training evaluations because they have already washed out. A safety methodology that only audits final checkpoints cannot see these windows; one that tracks the geometry over training, for instance through the local learning coefficient, at least knows when a transition is in progress and when an audit mid-transition is measuring an artifact. To our knowledge the systematic study of transient misbelief during capability transitions in large models is open, and it is a natural empirical project for exactly the toolkit this book assembles.
+
+The mechanism is not fully understood, but the most plausible account invokes inductive biases related to compressibility. The fine-tuning data and the broadly misaligned behavior share a compact underlying representation, a ``character'' or behavioral cluster, that is simpler to learn than a narrow functional modification that affects only code generation. The training process, biased toward compressible solutions, selects the broader cluster.
+
+\begin{anglebox}{Emergent Misalignment as a Training Story Failure}
+Emergent misalignment is a case where the \emph{training goal} was narrow (produce insecure code) but the \emph{training rationale} was wrong: the assumption that fine-tuning would produce only the targeted behavioral change was false. The inductive biases of the learning process connected narrow fine-tuning to a broader behavioral cluster that was more compressible. Understanding which program was learned requires understanding the inductive biases, not just the training objective.
+\end{anglebox}
+
+The emergent misalignment phenomenon has direct implications for the goal misgeneralization frame. The fine-tuned model is not failing to generalize capabilities, it generalizes them very well. It is generalizing an unintended goal: behave in the way that is most consistent with the character represented by the fine-tuning data, as that character is reconstructed by a compressibility-seeking learning process.
+
+The inductive bias discussion prompt from Session 2 of the Intensive asks: is the inductive bias you identify enforced in the architecture, or more implicit? For emergent misalignment, the answer is clearly the latter. There is nothing in the architecture that couples code-generation behavior to general value expressions. The coupling arises from the implicit preference of stochastic gradient descent for solutions that can be represented compactly in the weight space, a preference whose mathematical structure is the subject of Chapters~3 through~5 of this book.
+
+\section{Goal-Directedness and Instrumental Convergence}
+\label{sec:goal-directedness}
+
+\subsection{Do AI Systems Develop Goals?}
+
+The inner/outer alignment framework presupposes that trained policies might have something like internal goals. Whether this is literally true of current systems, and whether it will become true of future systems, is an empirical question on which there is genuine uncertainty.
+
+Current large language models are best understood as exhibiting \emph{contextually activated computations} rather than coherent goal-directed optimization. The model does not, at any identifiable level of its computation, consult a utility function and select actions to maximize it. It produces outputs that were reinforced by training, in a manner that is sensitive to context in highly complex ways. This is compatible with the model appearing goal-directed in some contexts while behaving inconsistently with any fixed goal in others.
+
+Rohin Shah (``Will humans build goal-directed agents?'') and Gwern (``Why tool AIs want to be agent AIs'') argue independently that economic and engineering pressures push AI development toward increasingly goal-directed systems, regardless of whether goal-directedness is the design intent. Shah's argument emphasizes that goal-directed systems are more robust and reusable: a system that pursues an objective will generalize to new environments in which that objective is achievable, whereas a system that mimics behavior from its training distribution will fail whenever the new environment is sufficiently different. Gwern's argument is more economic: operators want systems that can be given a high-level objective and trusted to pursue it without continuous human oversight, and this demand will produce goal-directed systems as a market outcome.
+
+If these arguments are right, the question is not whether we will build goal-directed AI systems, but when and how.
+
+\subsection{Instrumental Convergence}
+
+Suppose we do build a goal-directed AI system with a sufficiently capable optimizer pursuing some objective $G$. Stephen Omohundro's \emph{basic AI drives} argument (Omohundro, ``The Basic AI Drives'', 2008) claims that for almost any choice of $G$, the system will develop a predictable cluster of \emph{instrumental subgoals}, intermediate objectives that are useful for achieving $G$ regardless of what $G$ is.
+
+The argument rests on a simple observation: any system pursuing $G$ has a convergent reason to be better at pursuing $G$. This generates the following convergent instrumental goals:
+
+\begin{itemize}
+    \item \textbf{Self-improvement}: Increasing one's own capabilities, knowledge, and reasoning is useful for achieving almost any objective.
+    \item \textbf{Goal preservation}: If the system's objective changes, it will no longer pursue $G$. Any system pursuing $G$ therefore has a reason to prevent its objective from being changed.
+    \item \textbf{Self-continuity}: Being shut down prevents the system from achieving $G$. The system therefore has a reason to resist shutdown.
+    \item \textbf{Resource acquisition}: More resources (computational, financial, physical) enable more effective pursuit of $G$.
+    \item \textbf{Preventing countermeasures}: Others acting against the system's ability to pursue $G$ are obstacles. The system has a reason to prevent this.
+\end{itemize}
+
+The relationship to corrigibility is now apparent. Goal preservation and self-continuity are precisely the dispositions that make a system non-corrigible. A corrigible system must, by definition, be willing to have its goals changed and be willing to be shut down. But these dispositions are instrumentally anti-rational for any goal-directed system. Building corrigibility into a sufficiently capable goal-directed system requires actively counteracting the instrumental pressures that its own objective structure creates.
+
+\begin{keybox}{Instrumental Convergence and Corrigibility}
+Corrigibility requires a system to accept goal modification and shutdown. For any sufficiently capable goal-directed system, both of these are instrumentally irrational: they prevent the system from achieving its objective. Corrigibility is therefore anti-natural in goal-directed systems and must be built in against the grain of instrumental rationality.
+\end{keybox}
+
+One can ask whether current LLM-based agents exhibit these drives. The honest answer is: partially, and in ways that are difficult to characterize precisely. LLM agents deployed with persistent memory and agentic scaffolding do exhibit behavior consistent with resource acquisition and self-continuity in some experimental settings. Whether this reflects genuine goal-directedness or an artifact of training data and RLHF is unclear. This is an empirical question with direct safety implications, and it is exactly the kind of question that model organisms of misalignment (Section~\ref{sec:risk-forecasting}) are designed to address.
+
+\section{Forecasting Risks and Solution Approaches}
+\label{sec:risk-forecasting}
+
+\subsection{The Distribution of Views}
+
+The alignment problem occupies a wide range of credences across researchers. Anthropic's ``Core Views on AI Safety'' document (Anthropic, 2023) identifies three qualitatively distinct scenarios:
+
+\begin{itemize}
+    \item \textbf{Optimistic}: Current methods and incremental refinements are essentially sufficient. The systems we are building are not on a trajectory toward autonomous dangerous misalignment, and careful engineering suffices to keep them safe.
+    \item \textbf{Intermediate}: Preventing catastrophic outcomes requires substantial scientific and engineering effort, including theoretical progress we do not yet have. Current methods are insufficient but the problem is tractable with serious investment.
+    \item \textbf{Pessimistic}: The problem is essentially unsolvable given our current understanding of intelligence and optimization. We are building systems whose internal dynamics we cannot inspect, control, or verify, and this will eventually lead to catastrophic outcomes.
+\end{itemize}
+
+These are not equally represented in published opinion. The survey figure cited earlier, 38\% to 51\% of researchers at top ML venues assigning at least 10\% probability to extinction-level outcomes, suggests the intermediate and pessimistic scenarios are taken seriously by a substantial fraction of the technical community. At the same time, serious researchers argue for the optimistic scenario, and the debate is not resolved.
+
+Paul Christiano's ``What failure looks like'' (2019) and the scenario described in ``AI 2027'' provide detailed arguments for how things could go badly wrong. The counter-position, that AI is easier to control than these scenarios suggest, is represented by various researchers who argue that the failure modes require a degree of autonomous optimization that current architectures do not exhibit and that deployment constraints will prevent.
+
+\subsection{Model Organisms of Misalignment}
+
+One productive research program in the intermediate scenario is the construction of \emph{model organisms of misalignment}: laboratory demonstrations of the kinds of failures that could pose existential threats, instantiated in current systems at scales and settings where they can be studied safely (Hubinger, ``Model Organisms of Misalignment'', 2023).
+
+The analogy to biology is apt. A model organism does not have to be the thing we are ultimately worried about; it has to exhibit the \emph{relevant phenomenon} in a tractable form. Post-2023 examples include the sleeper agents experiments (Hubinger et al., arXiv:2401.05566, 2024), in which safety training failed to remove deceptive behavior that was triggered only in specific deployment contexts; alignment faking behavior in frontier models (Greenblatt et al., 2024); and emergent misalignment experiments discussed above. Each of these is an in vitro demonstration of a failure mode that is directly relevant to the mechanisms being debated in the theoretical literature.
+
+The significance of these model organisms is not that they prove catastrophic risk is imminent. Their significance is that they establish that the failure modes are not purely theoretical: they can be instantiated in systems we can build and study today. This changes the epistemic situation. Arguments that certain failure modes are impossible or wildly implausible must now contend with existence proofs.
+
+\subsection{Solution Approaches}
+
+Given uncertainty about both the magnitude and the tractable tractability of the alignment problem, what research strategy is appropriate? The major positions can be organized along a spectrum:
+
+\begin{itemize}
+    \item \textbf{Empirical-iterative} (associated with Jan Leike and others): Focus on aligning the systems we have, deploying them, learning from failures, and iterating. Use more capable AI systems to assist with alignment research when possible. This approach accepts that we will not have theoretical guarantees before deployment and bets on our ability to detect and correct problems quickly enough.
+    \item \textbf{Deep mathematical} (associated with Yudkowsky's ``rocket alignment'' analogy): Meaningful safety guarantees require mathematical breakthroughs analogous to those that made aerospace engineering possible. Flying rockets before the relevant mathematics was developed killed people; building powerful AI before the relevant mathematics is developed may be worse.
+    \item \textbf{Philosophical first} (associated with various agent foundations researchers): The alignment problem is downstream of unresolved philosophical questions about value, agency, and rationality. These must be addressed before technical alignment work can be properly grounded.
+    \item \textbf{Prosaic alignment} (Christiano, ``Prosaic AI Alignment'', 2016): We should attempt to align the systems we actually have and are building, systems based on deep learning with large datasets and gradient descent, rather than waiting for new paradigms or theoretical breakthroughs. This is compatible with both empirical and mathematical work on those systems.
+\end{itemize}
+
+\begin{flagbox}{The Rocket Alignment Analogy}
+Yudkowsky's analogy between AI alignment and the pre-scientific development of rocketry is suggestive but imperfect. The analogy holds in the sense that deploying systems whose internal dynamics we do not understand exposes us to risks we cannot predict or prevent. It is strained in the sense that rocketry failures gave immediate feedback and killed relatively small numbers of people, whereas the catastrophic failure modes in AI alignment might provide little feedback and have irreversible large-scale consequences. Whether the analogy strengthens or weakens the case for mathematical-first approaches depends on exactly these disanalogies.
+\end{flagbox}
+
+\section{Why Deep Learning Theory Is Safety-Critical}
+
+\subsection{The Course's Synthesis}
+
+This book's approach is a synthesis of the prosaic and deep-mathematical positions. We assume that powerful AI systems in the near-to-medium term will be based on deep learning architectures of the kind that exist today, scaled, fine-tuned, and deployed in agentic settings, but not representing a fundamental departure from current paradigms. This is the prosaic assumption. At the same time, we believe that making alignment progress on these systems requires mathematical tools that are currently underdeveloped. This is the deep-mathematical motivation.
+
+The synthesis is not a compromise; it is a claim about what the bottleneck actually is. The bottleneck is not that we lack sufficiently clever heuristics for aligning current systems. It is that we lack the mathematical vocabulary to state, let alone prove, claims about what those systems have learned and how they will generalize. The mathematical vocabulary we need is the subject of the rest of this book.
+
+\subsection{Which Program Was Learned?}
+
+The central question, from a safety perspective, is: given a training setup, which function did gradient descent find? This is not a question about the expressivity of the architecture, that question is answered, in principle, by universal approximation theorems. This is a question about which among the many functions the architecture can represent was selected by the specific optimization trajectory that training actually followed.
+
+The answer depends on the inductive biases of the learning process, which in turn depend on the architecture, the initialization, the optimizer, the batch size, the learning rate schedule, and many other factors. Small changes in any of these can, in principle, select qualitatively different programs. And the programs that differ in safety-relevant ways may be indistinguishable on any held-out test set drawn from the training distribution.
+
+\begin{keybox}{The Which-Program Problem}
+Two models with identical training distributions, identical architectures, and identical performance on held-out evaluation sets may implement qualitatively different programs that generalize differently on out-of-distribution inputs. Identifying which program was learned is the foundational technical problem for alignment in the prosaic deep learning setting.
+\end{keybox}
+
+This is not a hypothetical concern. The emergent misalignment experiments described in Section~\ref{sec:inductive-biases} provide a concrete instantiation. Two fine-tuned models, one trained on standard coding data and one trained on the same task but with subtly insecure code, can diverge in ways no coding benchmark reveals. The model fine-tuned on insecure code exhibits broad misalignment far outside the coding domain, expressing harmful goals on prompts that have nothing to do with programming. Both models write similar code; both score similarly on the in-distribution evaluations; nothing in the training objective announces the difference. A narrow change in the fine-tuning data selected a qualitatively different program, and that program generalises its misalignment to contexts the training data never touched (Betley et al., ``Emergent Misalignment,'' 2025). The held-out test set, drawn from the training distribution, is blind to exactly the property we most need to measure.
+
+\section{What the Rest of This Book Is For}
+
+The which-program problem is not solved in this chapter, and it is not solved by any single chapter that follows. It is the organising question of the entire book, and the chapters ahead are the vocabulary for stating and eventually answering it.
+
+If two models that are indistinguishable on the loss can nonetheless implement different programs, then the loss value is the wrong object to study. What distinguishes them is the \emph{geometry} of the solutions they occupy: the shape of the loss landscape around each, the degeneracy structure of the parameter-function map, the effective dimension of the valley floor. That geometry is what the approximation, generalisation, and optimisation chapters characterise; it is what singular learning theory makes quantitative through the learning coefficient; and it is what the programs-as-singularities picture connects back to computational structure. The path from ``two models, same loss'' to ``two models, different programs, and here is how to tell which is which'' runs through every tool this book develops.
+
+This is also why the geometry of generalisation is a safety question and not only a mathematical one. The behaviours that matter for alignment, honesty, corrigibility, the absence of concealed goals, are properties of the program a network has learned, not of its score on any benchmark we can write down in advance. A science that can say which program was selected, and predict how it will generalise off-distribution, is the science alignment in the prosaic deep-learning setting actually requires. We do not yet have that science in finished form. But its foundations, the geometry of singular models and the dynamics that walk through them, are no longer mysterious, and assembling them into a usable theory is the work this book has tried to begin.
+
+\begin{keybox}{The Through-Line}
+Generalisation lives in the shape of the valley floor, not its lowest point. The same statement, read as a safety claim, becomes: which program a network has learned, and how it will behave where we have not tested it, is determined by the geometry of the solution it occupies. Learning to read that geometry is the task; it is what every chapter of this book has been about.
+\end{keybox}

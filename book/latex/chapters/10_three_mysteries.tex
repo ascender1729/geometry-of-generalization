@@ -1,0 +1,209 @@
+\chapter{The Three Mysteries}
+
+\section{The Everyday Miracle}
+
+Here is a fact about modern neural networks that should strike you as deeply strange.
+
+Take a network with hundreds of millions of parameters. Train it on a fixed dataset using stochastic gradient descent, a procedure that takes small, noisy steps downhill on a loss surface that is wildly non-convex. When training finishes, evaluate the network on data it has never seen. It works. Generalization error is low.
+
+This happens reliably, across architectures, across tasks, across scales. It is the foundational empirical fact of the deep learning era.
+
+Now ask why it happens. The honest answer is that we do not have a complete explanation. We have partial answers, suggestive analogies, and a growing body of theory that illuminates pieces of the picture. But the full story is not yet written. This book is an attempt to map the terrain of that story as carefully and honestly as current understanding allows.
+
+Before we can explain the miracle, we need to decompose it into the right questions. That decomposition is the subject of this chapter.
+
+\begin{keybox}{The central claim of this chapter}
+The miracle of deep learning generalisation decomposes into three logically distinct sub-problems: approximation, generalisation, and optimisation. This decomposition is not merely organisational convenience. Each sub-problem has a different character, requires different tools, and admits different partial solutions. Getting the decomposition right is prerequisite to making progress on any of the three.
+\end{keybox}
+
+\section{Why the Decomposition Matters}
+
+A learner new to this field often experiences a specific confusion when first told that ``deep learning works because neural networks are universal approximators.'' The confusion is that this sentence sounds like an explanation but, on inspection, explains nothing. We will return to this point in detail. But the confusion is a symptom of a deeper issue: without a clean decomposition of the problem, it is easy to mistake progress on one sub-problem for progress on another.
+
+Similarly, a learner who reads that classical statistical learning theory has been ``killed'' by empirical results on deep learning may conclude that generalisation in deep learning is therefore mysterious and unexplained. But what has been killed is a specific set of \emph{tools} for explaining generalisation, not the possibility of explanation itself. Again, the confusion dissolves when the three sub-problems are held separately.
+
+Let us state the three mysteries precisely.
+
+\section{The Three Mysteries}
+
+\subsection{Approximation: Does a Good Solution Even Exist?}
+
+Fix a target function $f^{*}$ that you want to learn, a neural network architecture with parameter space $\params$, and a loss function $\loss$. The \textbf{approximation question} asks: is there any setting $\theta \in \params$ such that the network computes something close to $f^{*}$? Equivalently, is the minimum of $\loss$ over $\params$ close to zero?
+
+This is a pure existence question. It says nothing about whether training will find such a $\theta$, or whether a $\theta$ that does well on training data will do well on test data. It asks only whether the architecture is expressive enough to represent a good solution at all.
+
+The approximation question is prior to training in a logical sense: if no good solution exists anywhere in parameter space, then no training procedure, however clever, can find one.
+
+\subsubsection{What the Universal Approximation Theorem Actually Says}
+
+The standard answer offered to the approximation question is the Universal Approximation Theorem (UAT): a neural network with a single hidden layer and sufficient width can approximate any continuous function to arbitrary precision on a compact domain.
+
+This sounds reassuring. It is not an explanation.
+
+Here is why. The UAT is, as Furman notes in his lecture, better understood as a \emph{lower bound} than an upper bound. What the theorem actually establishes is that for a generic $K$-Lipschitz function on a $d$-dimensional domain, the width required for $\epsilon$-approximation scales as $\Omega(\epsilon^{-d})$. This is the \textbf{curse of dimensionality}: the number of parameters required grows exponentially in the input dimension. For $d = 1000$ (a modest image), the required width is astronomical. Real networks do not have astronomical width, yet they approximate real targets. The UAT does not explain this. It explains only that the approximation is not impossible in principle; it says nothing about why it is tractable in practice.
+
+\begin{anglebox}{The UAT is a razor that cuts nothing}
+A razor is a principle for ruling out hypotheses. The UAT does not rule out the hypothesis that deep learning works by approximation. But it also does not support it: it says every sufficiently wide network can approximate every function, which is true of essentially any sufficiently flexible model class. The explanatory content is zero. The real question is why networks of \emph{practical size} achieve low approximation error on \emph{real} targets.
+\end{anglebox}
+
+The resolution points squarely at structure in the world rather than structure in the learning machine. Real targets are not generic functions. Images, text, audio, and protein structures are all produced by processes that build complex outputs by composing simpler local operations: pixels compose into edges, edges into parts, parts into objects. The formal expression of this observation is \textbf{depth separation}: there exist functions that a deep network of modest width computes exactly, but which any shallow network requires exponentially many units to approximate (Telgarsky 2016; Poggio et al., reviewed below). This is the formal reason depth matters. It is also a claim about the structure of real targets: they are the kind of functions depth helps with.
+
+The conclusion is that any complete answer to the approximation mystery must be partly an answer about reality, not only about the network: real targets are \textbf{compositional and hierarchically local}, and deep networks are adapted to exploit that structure.
+
+\subsection{Generalisation: Does Doing Well on Training Data Imply Doing Well on New Data?}
+
+Suppose a good solution $\theta^{*}$ exists in parameter space, and suppose training finds it. The \textbf{generalisation question} asks: if $\theta^{*}$ achieves low loss on the training set, does it also achieve low loss on the test distribution?
+
+This is a question about the relationship between the empirical loss (measured on data you have) and the population loss (measured on data you have not yet seen). The gap between them is the \textbf{generalisation gap}.
+
+Notice that this question is logically independent of optimisation. It asks about the properties of the solution that was found, not about how it was found.
+
+\subsubsection{What Classical Theory Said and Why It Failed}
+
+Classical statistical learning theory offered a clean answer: control the \textbf{capacity} of the model class. If the hypothesis class is small enough relative to the dataset, then no hypothesis in the class can fit noise well enough to cause large generalisation gaps. Measures of capacity include VC dimension and Rademacher complexity. The prediction was a ``Goldilocks zone'': too simple a model underfits, too complex a model overfits, and the error curve is U-shaped in model complexity.
+
+This theory was \textbf{empirically refuted} by Zhang, Bengio, Hardt, Recht, and Vinyals (2017, arXiv:1611.03530), in a paper whose informal title, ``the paper that killed deep learning theory'', captures its reception. The key experiment was simple and devastating: take a standard neural network and a standard training procedure. Train on CIFAR-10 with true labels. Generalisation is good. Now replace the labels with random labels and repeat. The network memorises perfectly, achieving zero training error. Then restore the true labels: generalisation is good again. The network has the \emph{capacity} to memorise random labels, yet it \emph{chooses} to generalise when a generalising solution exists.
+
+This single observation demolishes any explanation of generalisation that rests on limiting capacity. The network's VC dimension is enormous; its Rademacher complexity is enormous. Any capacity-based bound that would prevent memorisation of random labels would also prevent generalisation on real labels. The bound is vacuous.
+
+Nagarajan and Kolter (2019), in what has been called ``the other paper that killed deep learning theory,'' made this point precise: \emph{uniform convergence bounds}, which control the worst-case gap over the entire hypothesis class simultaneously, cannot, in principle, explain deep learning generalisation. Any correct explanation must reason about the specific solution that training found, not about the entire model class.
+
+\begin{flagbox}{``Killed'' vs.\ ``not mysterious'': are these compatible?}
+There is an apparent tension between the claim that classical theory is dead and the claim (Wilson, arXiv:2503.02113) that deep learning generalisation is ``not so mysterious.'' These are compatible. Classical \emph{tools} (VC dimension, Rademacher complexity, uniform convergence) are dead as \emph{explanations} of deep learning. But generalisation itself is not without explanation: networks have a \textbf{soft inductive bias} (Wilson's term) toward simpler solutions, and this bias, arising from the geometry of the loss landscape, not from restrictions on the hypothesis class, is what actually drives good generalisation. The mystery is ``why does this bias exist and what is its precise form?'', not ``is there any explanation at all?''
+\end{flagbox}
+
+The resolution again points at structure: the training procedure imposes an implicit preference for solutions with certain structural properties. Networks do not just find \emph{any} parameter that fits the training data; they find \emph{simple} ones, in a sense that remains to be made precise but that empirically tracks real-world generalisation. Understanding this implicit bias is the core of the generalisation mystery.
+
+\subsection{Optimisation: Can Training Actually Find a Good Solution?}
+
+Suppose a good solution exists and we know that finding it would generalise. The \textbf{optimisation question} asks: will gradient descent actually find such a solution, and find it in a reasonable amount of time?
+
+This question is about the training procedure, the loss landscape, and their interaction. It is the question that most distinguishes the theoretical analysis of deep learning from classical machine learning, where convex losses guarantee that gradient descent converges to the global minimum.
+
+\subsubsection{Why Non-Convexity Is Not Obviously a Problem}
+
+The loss landscape of a neural network is non-convex: it has many local minima, saddle points, and flat regions. Classical intuition suggests that gradient descent on such a landscape should frequently get stuck in bad local minima, failing to find the good solution. Empirically, this rarely happens with modern architectures and training procedures. Why?
+
+A naive answer is that overparameterisation eliminates bad local minima: when the network has many more parameters than training examples, the loss landscape is benign and most local minima are near the global minimum (Goodfellow et al.\ 2016, among others). This is partially true but cannot be the whole story.
+
+\subsubsection{Cryptographic Hardness: The Real Bite}
+
+The deeper point about optimisation was made in the context of computational learning theory and concerns \textbf{cryptographic hardness}. Under standard cryptographic assumptions, one-way functions exist: functions that are easy to compute but computationally infeasible to invert. A neural network can represent a function whose computation involves applying a one-way function. Such a function is \emph{exactly realisable}: there exists a parameter setting achieving zero loss. Yet no polynomial-time algorithm can find that parameter setting, because doing so would invert the one-way function. This is discussed formally in Shalev-Shwartz and Ben-David, \emph{Understanding Machine Learning}, Section~8.4.
+
+This argument establishes that optimisation is \emph{genuinely hard}, not just technically awkward. And it draws a sharp distinction that turns out to be key:
+
+\begin{keybox}{Statistical hardness vs.\ computational hardness}
+\textbf{Statistical hardness}: not enough data exists to identify the correct hypothesis. More data resolves the problem.
+
+\textbf{Computational hardness}: enough data exists to determine the correct hypothesis in principle, but no efficient algorithm can find it.
+
+The optimisation mystery in deep learning is \emph{computational}, not statistical. The dataset is given; the loss landscape encodes the answer; the question is whether gradient descent can navigate to it.
+\end{keybox}
+
+This distinction matters for how we evaluate candidate explanations. Any account of deep learning's optimisation success must explain why real targets are not cryptographically hard, even though some exactly realisable targets are. The explanation cannot be statistical; it must be about the structural properties of real targets that make them computationally accessible.
+
+\subsubsection{Why Optimisation Cannot Be Folded into Approximation or Generalisation}
+
+A natural question: the optimisation question asks whether training finds a good solution. But the approximation question already asks whether a good solution exists, and the generalisation question asks whether the found solution will generalise. Is the optimisation question not already covered?
+
+No. Here is the logical gap. A target function could be exactly realisable (approximation satisfied), and every exactly realisable parameter setting could generalise (generalisation satisfied), and yet no efficient algorithm could find any of those parameter settings (optimisation fails). The existence of a good generalising solution is a necessary but not sufficient condition for training to succeed. The computational cost of finding it is a separate question.
+
+Furman's blog post ``Deep Learning as Program Synthesis'' (LessWrong/AF, January 2026, lesswrong.com/posts/Dw8mskAvBX37MxvXo) makes this structural point explicit. Optimisation splits into two further sub-questions that do not appear in approximation or generalisation: first, the \emph{implicit simplicity bias} question, the loss function never mentions program length or description complexity, yet SGD appears to prefer simpler solutions; this preference must therefore emerge from landscape geometry, not the objective. Second, the \emph{speed} question, Solomonoff induction (introduced below) achieves the right approximation and generalisation properties but is exponentially slow; what does SGD do that makes it tractable? These two questions are unique to optimisation.
+
+\begin{keybox}{The three mysteries, cleanly separated}
+\begin{itemize}
+\item \textbf{Approximation}: does there exist $\theta \in \params$ such that $\loss(\theta)$ is close to zero? Depends only on the architecture and the target. Independent of training.
+\item \textbf{Generalisation}: if training finds a $\theta$ with low empirical loss, will it have low population loss? Depends on which $\theta$ training finds (its structural properties), but asks a question about properties of $\theta$ itself, not about how it was found.
+\item \textbf{Optimisation}: can training efficiently find a $\theta$ with low empirical loss? Depends on the training procedure, the loss landscape, and the computational difficulty of the search. Logically independent of both above.
+\end{itemize}
+\end{keybox}
+
+\section{The Benchmark: Solomonoff Induction}
+
+We now have three mysteries. Before examining each in detail, it is worth asking: is there any theoretical framework that solves them, even in principle, even if not practically? The answer is yes, partially: \textbf{Solomonoff induction} solves approximation and generalisation. It conspicuously fails optimisation. This failure is not an accident; it is the key to understanding why deep learning is interesting.
+
+\subsection{What Solomonoff Induction Is}
+
+Solomonoff induction (Solomonoff 1964) is a Bayesian predictor over the space of all computable hypotheses. Given a sequence of observations, it maintains a posterior distribution over all programs that could have generated the sequence. The prior probability of a program $p$ is $2^{-\ell(p)}$, where $\ell(p)$ is the length of $p$ in bits, shorter programs get exponentially higher prior probability. This is a formalisation of Occam's razor. The posterior is updated by Bayes's rule, and predictions are made by averaging over the posterior (the Bayesian mixture).
+
+More precisely, let $\kolm(x)$ denote the \textbf{Kolmogorov complexity} of a string $x$: the length of the shortest program that outputs $x$ on a fixed universal Turing machine. The Solomonoff prior assigns weight proportional to $2^{-\kolm(p)}$ to each program $p$.
+
+\subsection{How Solomonoff Solves Approximation and Generalisation}
+
+\textbf{Approximation.} The hypothesis space of Solomonoff induction is all computable predictors. By the Church-Turing thesis, any computable function can be represented by some program in this space. There is no approximation gap: if the true target is computable (a very mild assumption), then it is in the hypothesis class. The approximation mystery is trivially resolved, at the cost of an infinite hypothesis space.
+
+\textbf{Generalisation.} A large hypothesis class normally destroys generalisation guarantees: with enough hypotheses, one will fit any finite dataset by chance, and fitting the data tells you nothing about the underlying target. Solomonoff's prior prevents this. Because the prior weight on long programs decays as $2^{-\ell(p)}$, the effective posterior mass is concentrated on short programs. After observing data, the posterior further concentrates on programs consistent with the data. Among those, short programs are preferred. This is the Bayesian version of Occam's razor: given equally good fits to the data, shorter explanations are preferred. The key result is that the Solomonoff predictor's expected number of prediction errors is bounded above by $\kolm(f^{*}) \ln 2$, where $f^{*}$ is the true target, a bound that depends on the complexity of the true target, not on the size of the hypothesis space. Generalisation is solved.
+
+\subsection{Why Solomonoff Fails Optimisation}
+
+Solomonoff induction is uncomputable. Even approximating it, enumerating and evaluating programs up to length $L$, requires time that grows as $2^{L}$, exponential in the program length. Variants such as AIXI (Hutter 2005) and the Speed Prior are equally intractable for any problem of practical scale.
+
+The failure is not a flaw in the theory. It is an inherent consequence of the universality: the hypothesis space is so large that exhaustive Bayesian inference over it cannot be performed efficiently. Tractable learning requires \emph{some} restriction on the hypothesis space or the inference procedure, and any such restriction reintroduces the approximation and generalisation questions.
+
+\begin{anglebox}{Solomonoff as the ceiling}
+Solomonoff induction is the theoretical ceiling: the best possible predictor if computation is free. Its failure on optimisation is not a bug; it is the reason we need a theory of deep learning at all. The question this book pursues is: does deep learning achieve something analogous to Solomonoff, a universal hypothesis class, an implicit simplicity prior, an efficient search, without the exponential cost?
+\end{anglebox}
+
+\subsection{The Open Question}
+
+Furman's ``Deep Learning as Program Synthesis'' (lesswrong.com/posts/Dw8mskAvBX37MxvXo) proposes that the answer is yes, approximately: gradient descent over a sufficiently expressive architecture implements a tractable shadow of Solomonoff induction. The Solomonoff-to-deep-learning correspondence maps as follows.
+
+\begin{center}
+\begin{tabular}{ll}
+\hline
+\textbf{Solomonoff induction} & \textbf{Deep learning} \\
+\hline
+Hypothesis space: all computable predictors & Functions expressible by the architecture \\
+Prior: $2^{-\ell(p)}$ (shorter $\Rightarrow$ higher weight) & Parameter-space \emph{volume} (simpler solutions \\
+& occupy exponentially larger volumes) \\
+Bayesian update toward shortest fitting program & SGD descending toward simple fitting programs \\
+Uncomputable; exponential time & Tractable; polynomial in practice \\
+\hline
+\end{tabular}
+\end{center}
+
+The last row, the gap between exponential and tractable, is precisely the optimisation mystery. Why is SGD so much faster than exhaustive Bayesian inference over programs? The answer, Furman argues, lies in the geometry of the loss landscape as analysed by Singular Learning Theory (Watanabe 2009), which we will develop in detail later in this book. Briefly: neural networks are \emph{degenerate} systems, many parameter settings give identical input-output functions, and this degeneracy makes the loss landscape \emph{flat} near simple solutions, which in turn makes simple solutions both preferred by SGD and computationally accessible. The connection is deep and will require substantial machinery to make precise.
+
+\section{Why Safety Requires Understanding, Not Just Performance}
+
+One might ask: if we can build capable systems without understanding why they work, why invest in theory at all? The question deserves a direct answer.
+
+For capabilities, benchmark performance is a sufficient guide. You train a system, evaluate it, and improve it if needed. The mechanism is irrelevant to the benchmark score.
+
+For safety, this is false. Safety properties, does the system pursue unintended goals, does it behave consistently across contexts, will it generalise its training-time behaviour to deployment, are not benchmarks but properties of the \emph{mechanism} the system learned. A system that achieves a safety benchmark by memorising the benchmark's examples and a system that achieves it by genuinely learning the relevant generalisation are behaviourally identical on the benchmark and wildly different in deployment.
+
+As Furman put it in his opening lecture, current safety methods are more ``vibes'' than rigour: quasi-philosophical arguments rather than mechanistic claims. Understanding the three mysteries is not merely academic; it is prerequisite to knowing whether a safety intervention will hold outside the conditions under which it was tested.
+
+The ``Emergent Misalignment'' result (Betley et al.) is instructive here and appears on the reading list for exactly this reason. A model fine-tuned narrowly on a specific dataset to produce harmful outputs in one context generalises that behaviour broadly to other contexts. This is a generalisation result, and it is inexplicable without understanding what kind of solution fine-tuning found, which requires engaging with the generalisation mystery in the technical sense developed in this book.
+
+\begin{keybox}{The safety-theory link}
+Understanding the three mysteries is not parallel to safety work; it is foundational to it. The question ``what did training find?'' is both the central theoretical question of this book and the central practical question of AI safety.
+\end{keybox}
+
+\section{The Structure of This Book}
+
+The remainder of this book follows the decomposition laid out in this chapter. We treat approximation, generalisation, and optimisation in sequence, building the theoretical tools required for each.
+
+\textbf{Chapter~2: Approximation} examines what must be true of real-world targets for networks of practical size to approximate them. We make precise the claim that real targets are compositional and hierarchically local, establish the depth-separation results that give this claim formal content (Telgarsky 2016; Poggio et al.\ 2017), and explain why UAT is not an explanation.
+
+\textbf{Chapter~3: Generalisation} traces the historical arc from classical capacity-based bounds through the Zhang et al.\ (arXiv:1611.03530) demolition of those bounds to the modern picture centred on implicit bias and effective complexity. We cover the Nagarajan-Kolter (2019) impossibility result for uniform convergence and Wilson's (arXiv:2503.02113) reframing in terms of soft inductive bias.
+
+\textbf{Chapter~4: Optimisation} develops the cryptographic hardness argument from Shalev-Shwartz and Ben-David Section~8.4, introduces sparse parity as the canonical hard-but-tractable example, and surveys the phenomena, plateaus, phase transitions, grokking, saddle-to-saddle dynamics (Abbe et al.), that characterise the optimisation trajectory. We also cover the ``hidden progress'' result of Barak et al.\ (2022) on SGD learning parities near the computational limit.
+
+\textbf{Chapter~5: Singular Learning Theory} introduces Watanabe's framework for analysing degenerate learning machines, develops the Real Log Canonical Threshold (\rlct) and Local Learning Coefficient (\llc), and explains how SLT connects the geometry of parameter space to the effective complexity of the solution found by training.
+
+\textbf{Chapters~6 and~7} address the two empirical mysteries: representational alignment (including the Platonic Representation Hypothesis, Huh et al.\ arXiv:2405.07987, and its relation to the Natural Abstraction Hypothesis) and in-context learning (induction heads, Olsson et al.\ 2022; function-vector heads in larger models).
+
+Throughout, we return to the Solomonoff benchmark introduced in this chapter and ask, for each piece of progress, whether it brings us closer to understanding deep learning as tractable program synthesis.
+
+\section{Summary}
+
+The everyday miracle, overparameterised networks trained by SGD generalise, decomposes into three logically distinct mysteries.
+
+\begin{enumerate}
+\item \textbf{Approximation}: does a good solution exist anywhere in parameter space? Answered in part by depth separation and compositional structure; not answered by UAT.
+\item \textbf{Generalisation}: does finding a low-training-loss solution imply low test loss? Answered in part by implicit simplicity bias; not answered by capacity bounds, which Zhang et al.\ (arXiv:1611.03530) showed are vacuous.
+\item \textbf{Optimisation}: can training efficiently find a good solution? Partially answered for typical targets; not answered for worst-case targets, which can be cryptographically hard.
+\end{enumerate}
+
+Solomonoff induction is the theoretical benchmark that solves approximation and generalisation via a universal hypothesis space and a simplicity prior, at the cost of being uncomputable. Deep learning may implement a tractable analogue of this framework. Understanding whether and how it does so is the question that structures this book.

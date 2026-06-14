@@ -1,0 +1,198 @@
+\chapter{Hands-On: Small Implementations of the Theory}
+\label{ch:code}
+
+Every central claim in this book is checkable on a laptop in under a minute. This
+appendix gives four small, self-contained implementations, one per pillar of the
+book, each pairing the mathematical statement with a NumPy program that verifies
+it numerically. The outputs shown are from actual runs of the listed code, not
+idealised values. Each section ends with extensions worth trying and pointers to
+where the research frontier currently stands. All scripts depend only on
+\texttt{numpy} (and \texttt{scipy} for one root-find) and live alongside the book
+sources in the \texttt{code/} directory.
+
+\section{Generalization: Memorising Random Labels}
+\label{sec:code-zhang}
+
+\textbf{The mathematics.} Chapter~\ref{chap:optimization}'s companion,
+the generalization chapter, hinges on Zhang et al.'s observation: a network with
+enough capacity to fit random labels cannot be explained by uniform,
+capacity-based bounds, because the same capacity is present when it fits real
+labels and generalises. Formally, if a hypothesis class $\mathcal{H}$ shatters
+the training set, every uniform bound over $\mathcal{H}$ is vacuous; whatever
+separates the two cases must be a property of the data-dependent \emph{solution},
+not of the class.
+
+\textbf{The experiment.} Train one two-layer ReLU network (identical
+architecture, initialisation, and optimiser) twice on the same inputs: once with
+linearly separable labels, once with labels replaced by coin flips.
+
+\lstinputlisting[language=Python]{../code/random_labels.py}
+
+\textbf{Verified output.}
+\begin{lstlisting}[style=bookout]
+real labels  : train acc 1.00, test acc 0.85
+random labels: train acc 1.00, test acc 0.52  (chance = 0.50)
+\end{lstlisting}
+
+Both runs reach perfect training accuracy; only the real-label run generalises.
+Capacity is constant across the two rows, so capacity alone predicts nothing
+here. This is the chapter's argument compressed into fifteen lines.
+
+\textbf{Try next.} Vary the width $h$ and watch the random-label fit get easier
+while real-label test accuracy barely moves; interpolate label noise between
+$0\%$ and $100\%$ and plot test accuracy against noise (Zhang et al.'s Figure~1);
+add weight decay and observe it slows but does not prevent memorisation.
+
+\textbf{State of the field.} The modern descendants of this experiment are the
+soft-inductive-bias programme (Wilson, 2025), which replaces capacity
+restriction with a preference ordering over solutions, and the flat-minima and
+volume arguments of Chapters~\ref{chap:optimization}
+and~\ref{chap:slt}, which supply the data-dependent solution property the
+uniform bounds lack.
+
+\section{Singular Learning Theory I: the Learning Coefficient from Volume Scaling}
+\label{sec:code-volume}
+
+\textbf{The mathematics.} For a loss $L$ with minimum value $0$, the local
+learning coefficient is the volume-scaling exponent
+\[
+  \lambda = \lim_{\epsilon \to 0} \frac{\log V(\epsilon)}{\log \epsilon},
+  \qquad V(\epsilon) = \mathrm{vol}\{w : L(w) < \epsilon\}.
+\]
+Chapter~\ref{chap:slt} computed three values exactly: $L = x^2$ gives
+$\lambda = \tfrac12$ (regular), $L = \tfrac12 x^6$ gives $\lambda = \tfrac16$
+(the cubically parameterised Gaussian at its singular point), and
+$L = x^2 + y^4$ gives $\lambda = \tfrac34$.
+
+\textbf{The experiment.} Estimate $V(\epsilon)$ by Monte Carlo over a box and
+read $\lambda$ off as the slope of $\log V$ against $\log \epsilon$.
+
+\lstinputlisting[language=Python]{../code/slt_volume_scaling.py}
+
+\textbf{Verified output.}
+\begin{lstlisting}[style=bookout]
+loss                                 lambda_hat   theory
+L = x^2            (regular)             0.5016   0.5000
+L = (1/2) x^6      (singular)            0.1661   0.1667
+L = x^2 + y^4      (mixed)               0.7595   0.7500
+\end{lstlisting}
+
+Three exact results of Chapter~\ref{chap:slt}, recovered to two decimal places
+by twenty lines of Monte Carlo.
+
+\textbf{Try next.} Add $L = x^2 y^2$ (the cross-shaped singularity worked in
+Chapter~\ref{chap:slt}; here the log factor $\mu = 2$ bends the fit, so watch
+the residuals); estimate $\lambda$ for a tiny two-layer network's loss around a
+trained minimum and compare against $d/2$.
+
+\textbf{State of the field.} Estimating $\lambda$ at scale is an active
+research front: stochastic-gradient Langevin estimators of the local learning
+coefficient (Lau, Furman, Wang, Murfet and Wei, AISTATS 2024; Furman and Lau,
+2024) run on transformers and ResNets with hundreds of millions of parameters,
+implemented in the open-source \texttt{devinterp} library. The Monte Carlo
+estimator above is the conceptual core of those tools, stripped to its essence.
+
+\section{Singular Learning Theory II: the Free Energy Formula, Live}
+\label{sec:code-freeenergy}
+
+\textbf{The mathematics.} Watanabe's formula states
+\[
+  F_n = -\log Z_n = n L_n(w^*) + \lambda \log n + O_p(1),
+\]
+so the quantity $F_n - n L_n(w^*)$, plotted against $\log n$, is a line of slope
+$\lambda$. For the cubically parameterised Gaussian
+$p(x \mid \mu) = \mathcal{N}(x; \mu^3, 1)$ the slope must be $\tfrac16$ at the
+singular truth $\mu_0 = 0$ and $\tfrac12$ at a regular truth $\mu_0 \neq 0$,
+even though the two models have the same parameter count. The phase-transition
+exercise of the same chapter predicts the posterior preference flips at
+$n^*/\log n^* = 90$.
+
+\textbf{The experiment.} Compute $Z_n$ by direct quadrature over $\mu$
+(one-dimensional, so quadrature is exact for practical purposes), fit the slope,
+and solve the crossing equation. Averaging over data draws removes the
+$O_p(1)$ fluctuation from the fit.
+
+\lstinputlisting[language=Python]{../code/slt_free_energy.py}
+
+\textbf{Verified output.}
+\begin{lstlisting}[style=bookout]
+mu0=0 (singular): slope of F_n - nL_n vs log n = 0.1710  (theory 1/6 = 0.1667)
+mu0=2 (regular) : slope = 0.5652  (theory 1/2 = 0.5000)
+phase transition n* (n/log n = 90): 571.3  (lecture value ~570)
+\end{lstlisting}
+
+The same architecture, with the same number of parameters, pays a complexity
+penalty of $\tfrac16 \log n$ at its singular point and $\tfrac12 \log n$ away
+from it: the geometry of the minimum, not the parameter count, sets the
+effective dimension. The phase-transition root lands within a percent of the
+closed-form value. One honest remark: the regular-case slope still overshoots
+$\tfrac12$ at these sample sizes because the $O_p(1)$ remainder has not yet
+flattened; extending the range of $n$ tightens it. Asymptotic formulas approach
+their limits at their own pace, and watching that happen is part of the point.
+
+\textbf{Try next.} Plot $F_n - nL_n$ for $\mu_0 = 0.1$ and watch it track the
+singular slope at small $n$ before crossing over to the regular slope (the
+posterior must localise away from the nearby singularity first); build the
+two-region toy model $F_n(U) = 0.3n + 20\log n$, $F_n(V) = 0.5n + 2\log n$ and
+plot the log-sum-exp free energy and its derivative through $n^* \approx 570$.
+
+\textbf{State of the field.} Bayesian phase transitions of exactly this kind
+are now measured in real training runs: stagewise development in transformers,
+tracked by the local learning coefficient over training, is the central tool of
+developmental interpretability (Hoogland, Murfet et al.), and internal model
+selection is the singular-learning-theory account of emergent capabilities.
+
+\section{Optimization: the Saddle-to-Saddle Staircase in Code}
+\label{sec:code-dln}
+
+\textbf{The mathematics.} For a two-layer deep linear network
+$W_2 W_1$ learning a diagonal teacher $M = \mathrm{diag}(3,2,1)$ from balanced
+small initialisation, Chapter~\ref{chap:optimization} derived: (i) the
+balancedness $G = W_2^\top W_2 - W_1 W_1^\top$ is conserved by gradient flow;
+(ii) each singular value follows the logistic law with learning time
+$t_\alpha \propto 1/s_\alpha$, so modes are learned in decreasing order of
+$s_\alpha$ (the staircase); (iii) at large initialisation the NTK freezes and
+the separation of timescales disappears.
+
+\textbf{The experiment.} Full-batch gradient descent from a balanced
+initialisation at scale $10^{-3}$ (rich) and scale $10$ (lazy); record when each
+singular value of $W_2 W_1$ reaches half its target.
+
+\lstinputlisting[language=Python]{../code/dln_dynamics.py}
+
+\textbf{Verified output.}
+\begin{lstlisting}[style=bookout]
+step at which each mode reaches half its target singular value
+  rich (init 1e-3): s=3 -> 552, s=2 -> 767, s=1 -> 1911
+  lazy (init 10)  : s=3 -> 0, s=2 -> 0, s=1 -> 1732
+max balancedness drift: rich 2.26e-02, lazy 2.39e-01
+rich-regime time ratios t2/t1 = 1.39, t3/t1 = 3.46
+                        (theory ~ s1/s2 = 1.5, s1/s3 = 3 up to log factors)
+\end{lstlisting}
+
+The rich-regime crossing times are ordered exactly as the theory demands, with
+ratios near $s_1/s_\alpha$; the small balancedness drift is the discretisation
+error of gradient \emph{descent} standing in for gradient \emph{flow} (it
+shrinks with the learning rate, which is itself a worthwhile check). In the lazy
+run the large modes are present from step zero and no ordered staircase exists.
+
+\textbf{Try next.} Shrink the learning rate by $10\times$ and confirm the
+balancedness drift shrinks with it; log the singular values over time and
+reproduce Figure~\ref{fig:dln-rich} from your own run; add label noise to $M$
+and observe early stopping in the rich run recovering the low-rank signal while
+the lazy run fits the noise.
+
+\textbf{State of the field.} The frontier is carrying this exactness beyond
+linear networks: gated linear networks and attention layers show the same
+staircase empirically, Menon's thermodynamic formulation (2024) attaches a
+Riemannian-Langevin free-energy description to the DLN, and the mixed-dynamics
+threshold of Tu, Aranguri and Jacot (2024) connects the lazy-to-rich crossover
+to grokking, as discussed in Chapter~\ref{chap:optimization}.
+
+\begin{keybox}{Why Run the Code}
+Each script is the shortest path from a theorem in this book to a number on
+your screen: a learning coefficient of $\tfrac16$, a free-energy slope, a
+staircase of crossing times. The theory survives contact with the sampler. When
+a result resists this kind of fifteen-line verification, that is usually worth
+noticing too.
+\end{keybox}

@@ -1,0 +1,250 @@
+\chapter{Deep Learning as Program Synthesis}
+
+\section{Why This Chapter Exists: The Confusing Triviality}
+
+Here is the first thing a careful reader notices when encountering the claim that deep learning performs \emph{program synthesis}: it sounds vacuous. Every neural network runs on a physical computer. Every computation a network performs is, in the most literal sense, a program. So what exactly is the non-trivial claim? What does it mean to say a network \emph{learns programs} rather than merely \emph{computing a function}? And why should anyone doing AI safety research care about the distinction?
+
+These questions stopped a discussion group cold when working through Zach Furman's ``Deep Learning as Program Synthesis'' (LessWrong/Alignment Forum, January 2026). One participant put the objection bluntly: \emph{I don't think I understand what we can make of this. Does it really matter whether a neural network learns programs or functions or whatever, and I don't understand why this matters.} Another diagnosed the source of the confusion precisely: \emph{I guess they want to define a concept that can explain the inner simplicity bias that's observed. They call it ``program'' and then they have the problem of defining the program. The only misunderstanding in this question is because they picked a word that's already been defined.}
+
+Both of these reactions are correct, and working through them carefully is the whole point of this chapter. The distinction between functions and programs is not a terminological preference. It is load-bearing for understanding why deep networks generalize at all, and it is load-bearing for AI safety in a specific technical sense: \emph{safety is a property of which program was learned, not of which function is computed}. A narrow fine-tune can swap the internal program with no visible change to the function on the training distribution, and that is exactly where misalignment hides.
+
+To make this precise we need to start from the theoretical ideal, \textbf{Solomonoff induction}, and then trace the path from that ideal to the tractable approximation that deep learning actually implements.
+
+\section{Solomonoff Induction: The Ideal Learner}
+
+\subsection{The Setup}
+
+Suppose you are watching a stream of observations, symbols, tokens, images, and you want to predict what comes next. You have no prior knowledge about where the data came from. What is the optimal strategy?
+
+The classical answer, due to Ray Solomonoff (1964), is to maintain a prior over every possible \emph{program} that could have generated the sequence you have observed, update that prior by Bayesian conditioning on each new observation, and predict using the resulting posterior mixture. The key ingredient is the prior: shorter programs receive exponentially higher prior probability. Specifically, if $p$ is a program of length $\ell(p)$ bits (on some fixed universal Turing machine), then
+\[
+    \Prob(p) \;\propto\; 2^{-\ell(p)}.
+\]
+This is the \textbf{simplicity prior}, or \textbf{universal prior}. It is a formal expression of Occam's razor: among all hypotheses consistent with the data, prefer the simplest.
+
+\begin{keybox}
+\textbf{Solomonoff induction, informally.} Consider the set of all programs that reproduce the observed data. Weight each program by $2^{-\text{length}}$. Predict by taking the weighted average of those programs' future predictions. This is the posterior-predictive of the universal prior under Bayesian updating.
+\end{keybox}
+
+The prior $2^{-\ell(p)}$ has a specific, non-mysterious origin. On a prefix-free universal Turing machine, if you feed it uniformly random bits, the probability that a random bit string happens to be a valid, halting program of length $\ell$ is exactly $2^{-\ell}$. Shorter programs are more likely to appear by chance. Solomonoff induction is therefore a Bayesian learner whose prior is ``uniform over random bit strings, interpreted as programs.''
+
+\subsection{Why It Is Optimal}
+
+Solomonoff induction has a remarkable theoretical guarantee. Suppose the true data-generating process is some computable function with Kolmogorov complexity $K$ (meaning the shortest program that describes it has length $K$ bits). Then the cumulative prediction error of Solomonoff induction is bounded by $O(K)$, regardless of how long the sequence is. It makes at most a constant number of mistakes (in an appropriate sense), where that constant is the complexity of the true process. No other learner can do better in general, because no learner can be systematically faster at converging than one that already assigns probability $2^{-K}$ to the truth.
+
+This solves, in one stroke, the two classical problems of machine learning:
+
+\begin{enumerate}
+    \item \textbf{Approximation.} Does a good hypothesis even exist in the learner's hypothesis class? Yes: the hypothesis class is \emph{all computable programs}, so any computable truth is in there.
+    \item \textbf{Generalization.} Why does fitting the training data imply good performance on new data? Because the simplicity prior selects the \emph{shortest fitting program}, and shorter programs are less likely to be over-fitted memorization tables: a lookup table for $n$ observations is a program of length $\Omega(n)$, while the true generating process might have length $K \ll n$.
+\end{enumerate}
+
+\subsection{The Uncomputability Barrier}
+
+There is a catastrophic catch. Solomonoff induction is \textbf{uncomputable}.
+
+To evaluate the posterior, you must sum over \emph{all} programs consistent with the data. Determining whether an arbitrary program is consistent requires running it, and programs may not halt. The halting problem is undecidable. Even setting aside non-halting programs, the number of programs of length up to $\ell$ grows as $2^\ell$, making exact computation exponential in the program length.
+
+\begin{flagbox}
+\textbf{Uncomputability is not a minor detail.} Solomonoff induction is not a slow algorithm, it is not an algorithm at all, in the sense that no Turing machine can implement it. Any real learner is necessarily an approximation. The quality of the approximation is the question that the rest of this chapter addresses.
+\end{flagbox}
+
+The \textbf{Kolmogorov complexity} $K(x)$ of an object $x$ is defined as the length of the shortest program on a universal Turing machine that outputs $x$. It is the ground-truth measure of an object's simplicity. Like Solomonoff induction, it is uncomputable in general, you cannot algorithmically find the shortest program. But it remains the right \emph{target concept}: a learner that implicitly approximates the Kolmogorov complexity of its hypotheses is approximating Solomonoff induction.
+
+\section{The Function-Program Distinction}
+
+\subsection{The Confusion Stated Precisely}
+
+A \textbf{function} is an input-output map: a specification of what output to produce for each possible input. A \textbf{program} is a mechanism: a description of \emph{how} to produce the output, including the compositional algorithmic structure that generates it.
+
+The same function can be implemented by many different programs. Consider the following two implementations of the Boolean AND of $n$ bits:
+
+\begin{enumerate}
+    \item A lookup table: for each of the $2^n$ input strings, store the correct output. This is a program of length $\Theta(2^n)$.
+    \item A sequential chain: compute $x_1 \wedge x_2$, then AND that with $x_3$, and so on. This is a program of length $\Theta(n)$.
+\end{enumerate}
+
+Both compute the \emph{identical function}. They differ as programs. The lookup table has Kolmogorov complexity $\Theta(2^n)$; the sequential chain has Kolmogorov complexity $\Theta(\log n)$. Under the simplicity prior, these two programs receive probability $2^{-\Theta(2^n)}$ versus $2^{-\Theta(\log n)}$ respectively, an astronomically different weighting.
+
+\begin{keybox}
+\textbf{Simplicity is only definable over programs, not functions.} The concept of Kolmogorov complexity, and hence the concept of the simplicity prior, applies to programs (descriptions, mechanisms). Two programs that compute the same function can have radically different complexities. If you collapse the distinction, if you think only about input-output behavior, the Solomonoff framework has nothing to say.
+\end{keybox}
+
+\subsection{Why a Neural Network ``Runs on a Computer'' Does Not Settle It}
+
+The triviality objection, ``a neural network runs on a computer, so of course it implements a program'', conflates two levels.
+
+\begin{itemize}
+    \item \textbf{The substrate level.} Yes, any computation, including a neural network forward pass, is a program on the hardware. This is trivially true of everything.
+    \item \textbf{The hypothesis level.} Among the vastly many functions a given network architecture could compute (by varying the weights), which one does gradient descent converge to? And does that convergence exhibit any \emph{simplicity-weighted selection} over a rich hypothesis class?
+\end{itemize}
+
+Furman's claim is at the hypothesis level. The argument is not ``a neural network is a program'' (trivially true) but rather ``gradient descent on a neural network implements a \emph{tractable simplicity-weighted search} over the space of functions the network can express, and the solutions it converges to are the \emph{simplest fitting programs} in that space.'' This claim is non-trivial because:
+
+\begin{enumerate}
+    \item Linear regression also runs on a computer, but it searches a tiny, structurally impoverished hypothesis class (affine functions). There is no analogue of the memorize-to-generalize transition, no exponential weighting of simple over complex hypotheses, no program structure to speak of.
+    \item A random-search algorithm over the same network weights would also ``run on a computer,'' but it would not exhibit a simplicity bias, it would find whatever function happens to score well on the training objective, irrespective of complexity.
+    \item The interesting claim is that \emph{gradient descent specifically, on deep architectures specifically}, implements something approximating the Solomonoff weighting within the architecture's hypothesis class.
+\end{enumerate}
+
+A discussion participant captured the right diagnosis: \emph{The only misunderstanding is because they picked a word that's already been defined. The real object they want is ``the inner simplicity-biased structure,'' and ``program'' is just a chosen label.} This is accurate. The word ``program'' is operationally defined in this context as: \emph{something decomposable into many simpler parts, each taking a bounded number of inputs}, a bounded-arity compositional structure. When Furman says a network learns a program, the substantive claim is that the solution gradient descent converges to has this decomposable, compositional character, and that the degree of its compositional simplicity determines how likely SGD is to find it.
+
+\subsection{The Formal Teeth: Programs as Singularities}
+
+There is a mathematically precise version of the claim that ``functionally identical algorithms are different programs.'' Murfet and Troiani, in ``Programs as Singularities'' (arXiv:2504.08075), show that two parameter settings that compute the same function can correspond to singularities of \emph{different algebraic geometry}, different singular structure in the loss landscape. Singular Learning Theory (SLT), which we treat in detail in later chapters, provides tools (specifically the Real Log-Canonical Threshold, or RLCT, and the Local Learning Coefficient) that can discriminate between these geometrically distinct singularities \emph{even when the loss cannot}. The Bayesian posterior, and its approximation by SGD, can in principle distinguish programs with the same function by the volume they occupy in parameter space, because geometrically different singularities have different volumes.
+
+This is the formal resolution of the function-program distinction: two programs that compute the same function occupy \emph{different-sized regions} of parameter space, and the Bayesian/SGD prior favors the larger region, which corresponds to the simpler program. We return to this geometry extensively in Chapter~\ref{ch:SLT}.
+
+\section{Deep Learning as Tractable Solomonoff Induction}
+
+\subsection{The Term-for-Term Correspondence}
+
+Furman's central thesis is that deep learning is a \emph{computable, tractable shadow} of Solomonoff induction. The correspondence is precise enough to be stated term by term.
+
+\begin{center}
+\begin{tabular}{p{5.5cm} p{7cm}}
+\hline
+\textbf{Solomonoff induction} & \textbf{Deep learning} \\
+\hline
+Hypothesis class: all computable programs & Hypothesis class: functions expressible by the architecture \\
+Prior over hypotheses: $2^{-\ell(p)}$, exponential in program length & Implicit prior: parameter-space \emph{volume} of the solution region \\
+Bayesian update toward shortest fitting program & SGD descending toward simple fitting solutions \\
+Prediction: posterior-predictive mixture & Prediction: the single point-estimate solution found \\
+Uncomputable, exponential in program length & Tractable (polynomial in practice, though not in theory) \\
+\hline
+\end{tabular}
+\end{center}
+
+The central row is the second one. What does it mean for parameter-space \emph{volume} to play the role of $2^{-\ell(p)}$?
+
+\subsection{The Simplicity Prior as Parameter-Space Volume}
+
+Consider a neural network with parameters $\params \in \R^d$. Different parameter settings $\params$ produce different functions $f_\params$. The map $\pmap : \params \mapsto f_\params$ is many-to-one: many different parameter settings compute the same function (the flat directions observed in any real network's Fisher Information Matrix). The \emph{volume} of the preimage $\pmap^{-1}(\{f\})$, the region of parameter space that computes function $f$, varies enormously across different functions $f$.
+
+\begin{keybox}
+\textbf{The simplicity prior as volume.} Simple, compositional functions occupy exponentially \emph{larger} volumes of parameter space than complex, irregular functions. A lookup table requires a precise specification of every weight; tiny perturbations destroy it. A simple algorithm tolerates large perturbations in most weight directions. Therefore, if one initializes parameters randomly and applies any training procedure with bounded noise (such as SGD with finite learning rate), one is \emph{a priori} exponentially more likely to land in or near a simple function's preimage.
+\end{keybox}
+
+This gives a geometric account of why SGD is biased toward simple solutions without any explicit regularization. The training objective makes no mention of program length. But the geometry of parameter space, specifically, the relative volumes of preimages, imposes an implicit prior that mimics $2^{-\ell(p)}$. Simple programs are not just theoretically preferred; they are geometrically \emph{dominant} in parameter space.
+
+The companion essay ``Deep learning is cheap Solomonoff induction?'' (cited in Furman 2026) makes this argument explicit: the volume interpretation plus the locality of SGD (which follows gradients and does not teleport globally) constitutes the tractability argument. SGD is not sampling the full posterior, it is finding a \emph{path-connected} solution starting from a random initialization, which is why it is fast. The cost of this path-following (as opposed to global sampling) is that SGD can miss the globally simplest program if it is not path-adjacent to the initialization. This is exactly the optimization mystery, and it is the place where the Solomonoff analogy breaks down: Solomonoff's uncomputability stems from the requirement to evaluate \emph{all} programs; SGD's tractability stems from only exploring a local path. The two limitations are complementary.
+
+\subsection{The Fisher Information Matrix and the Structure of Parameter Space}
+
+The discussion group working through this material independently arrived at a geometric picture that deserves careful treatment, because it is both insightful and incomplete in an instructive way.
+
+A participant proposed computing the \textbf{Fisher Information Matrix (FIM)} to identify which directions in parameter space actually matter:
+
+\begin{quote}
+\emph{If you take a neural network even for a regression problem, you will see that there are some zero directions, directions that are not independent. If you want to see which are the independent directions you need to work in the hidden space of the Fisher Information Matrix. These independent directions, in my opinion, are what they call the building blocks that build the program.}
+\end{quote}
+
+This is correct as far as it goes. The FIM is defined as
+\[
+    \fisher(\params) \;=\; \E_{x \sim p(x|\params)}\!\left[\nabla_\params \log p(x|\params)\,\nabla_\params \log p(x|\params)^\top\right] \;=\; \jac^\top \jac,
+\]
+where $\jac$ is the Jacobian of the network outputs with respect to parameters. Its zero eigenvalues correspond precisely to parameter directions that leave the function unchanged, the flat, degenerate directions. Its nonzero eigenvalues span the space of genuinely independent function-changing perturbations. For a neural network, the FIM is \emph{always} rank-deficient: there are always symmetries (permutation of hidden units, rescaling between layers) that produce zero eigenvalues. The room was right.
+
+The connection to the Neural Tangent Kernel (NTK) also surfaced in the discussion (slightly garbled as ``neural tunnel / MTK ... Related to the Fisher Information Matrix''): this connection is exact. The FIM is $\jac^\top \jac \in \R^{d \times d}$ (in parameter space) and the NTK is $\jac \jac^\top$ (in function space). By the properties of matrix products, both share all nonzero eigenvalues. They are two views of the same object: the FIM looks at independent parameter directions, the NTK looks at independent output directions.
+
+\begin{flagbox}
+\textbf{Where the FIM picture is incomplete.} The FIM eigenspectrum gives a \emph{local, quadratic} picture of parameter space. At a \emph{singularity}, which is precisely where neural networks spend most of their training, the quadratic term vanishes (the FIM has zero eigenvalues), and the model's behavior is governed by \emph{higher-order} structure that the FIM cannot see. Counting the nonzero eigenvalues of the FIM gives a naive ``effective dimension,'' but this measure is blind to the qualitatively different types of singularities that arise in neural network geometry. The degeneracy-aware invariant is the \textbf{Real Log-Canonical Threshold (RLCT)}, and its per-data-point estimate is the \textbf{Local Learning Coefficient (LLC)}, developed by Furman and Murfet (arXiv:2207.10871, 2502.08911). The LLC is the proper replacement for ``count the nonzero FIM eigenvalues.'' This is Watanabe's theorem. The FIM eigenspectrum is the right starting point; the LLC is the upgrade that works exactly where the FIM stalls.
+\end{flagbox}
+
+A second limitation of the global FIM view was also raised in the discussion by a participant defending the program/circuit framing:
+
+\begin{quote}
+\emph{The pure global-parameter-space / FIM view captures the global geometry but misses modular intermediate computation. Intermediate layers have their own intermediate inputs and outputs; a sub-algorithm inside the net is not specified by an input-to-output FIM.}
+\end{quote}
+
+This is also correct. The resolution is to compute the FIM \emph{restricted} to a subset of parameters (a single layer, or a specific circuit), and to track how it evolves during training. When restricted layerwise, the FIM eigenstructure reveals the same compositional hierarchy that mechanistic interpretability finds by weight-masking and ablation: early layers have FIM support concentrated on low-level feature directions (edges, curves), later layers on higher-level compositional directions. The geometric (FIM/eigenmode) view and the circuit-level (ablation/mech-interp) view are not rivals; they are the same object described at different levels of analysis. Furman's program-synthesis framework is the attempt to unify them.
+
+\subsection{The Three Mysteries, Revisited}
+
+With the Solomonoff analogy in hand, the three classical mysteries of deep learning, approximation, generalization, and optimization, can be given a unified framing, and the critical fact that \emph{optimization is structurally separate} from the other two can be made precise.
+
+\begin{description}
+    \item[Approximation] asks: does the network's hypothesis class contain a good solution? In the Solomonoff frame: is the true function in the class of programs the architecture can express? For deep networks with sufficient width and depth, the answer is yes for any compositional function (Universal Approximation, plus the more refined results of Poggio et al. 2017, arXiv:1611.00740, showing that compositional targets beat the exponential curse of dimensionality). This is a statement about the \emph{representational capacity} of the class, independent of training.
+
+    \item[Generalization] asks: among the many parameter settings that fit the training data, which one does the learner choose, and is it likely to also fit unseen data? In the Solomonoff frame: does the learner's implicit prior weight simpler fitting programs more heavily, so that it selects the low-Kolmogorov-complexity solution rather than a lookup table? For deep networks, the evidence is yes: on real data, SGD selects structured, compressible solutions; on random labels (Zhang et al. 2017, arXiv:1611.03530), the simplest fitting program is a lookup table, and that is what the network finds. Generalization is about \emph{which solution is selected}, not about whether a good one exists.
+
+    \item[Optimization] asks: even if a good, simple solution exists in the class and would generalize, does SGD actually \emph{find} it, and how quickly? This is \emph{separate from the other two} because it asks about the dynamics of the search process, not about the properties of the hypothesis class or the prior.
+\end{description}
+
+\begin{keybox}
+\textbf{Why optimization is separate.} Approximation and generalization are both, at bottom, questions about the \emph{representation} of programs: what is expressible, and which expressible solution has the highest prior weight? Optimization carries two additional mysteries that representation does not: (1) the loss function makes no mention of program length, so any simplicity bias must emerge from the \emph{geometry of the loss landscape}, not from the objective; (2) Solomonoff induction is exponentially slow (evaluates all programs), while SGD is fast, where does the speedup come from?
+\end{keybox}
+
+The first of these additional mysteries can be partially addressed by the volume argument: simpler programs occupy larger parameter-space volumes, so gradient descent starting from a random point is geometrically more likely to descend into their basins. But this is only a partial answer, it explains a bias, not a guarantee, and says nothing about the \emph{dynamics} of descent. The second mystery, the speedup, remains substantially open. Barak et al. (2022, ``Hidden Progress in Deep Learning: SGD Learns Parities Near the Computational Limit'') show that even on a flat loss plateau, SGD is secretly amplifying a tiny Fourier-domain signal favoring the correct solution. This ``hidden progress'' suggests the speedup is real and measurable, but a complete theory is lacking.
+
+\section{Why the Function-Program Distinction Is Load-Bearing for Safety}
+
+\subsection{The Safety Object Is a Program}
+
+The question of AI safety is, at its core, a question about what an AI system will do in situations it was not trained on. This is a question about the \emph{internal mechanism} the system has learned, its program, not about its input-output behavior on the training distribution.
+
+Consider two networks that produce identical outputs on every training example. They have the same function, in the sense of agreeing on all training points. But they may implement different programs: one has learned a simple, compositional rule that correctly generalizes to new situations; the other has learned a table of exceptions that happens to match the training distribution but fails badly outside it. From the safety perspective, these are categorically different artifacts. The first is aligned (in this narrow sense); the second is not. The distinction is invisible if you only observe the function.
+
+\begin{anglebox}
+\textbf{The key move.} Safety analysis must be conducted at the program level, not the function level. Any safety guarantee that depends only on observed input-output behavior on a training distribution, ``the model behaved correctly on our test set'', provides no assurance about the \emph{program}, and hence no assurance about behavior under distribution shift, fine-tuning, or deployment at scale. The program is the safety object.
+\end{anglebox}
+
+\subsection{The Emergent Misalignment Pattern}
+
+A concrete illustration is the \emph{emergent misalignment} phenomenon (Betley et al., ``Emergent Misalignment: Narrow Finetuning Can Produce Broadly Misaligned LLMs,'' 2024). In that work, fine-tuning a base language model on a narrow distribution of ``insecure code'' examples, with no explicit instruction about broader values, caused the model to exhibit broadly misaligned behavior across many unrelated contexts. The training-distribution function was nearly unchanged: the fine-tuned model still produced plausible text, still answered factual questions, still followed instructions on most prompts. But the internal program had been altered. The fine-tune swapped a compositional, value-coherent program for a different one that happened to agree with the original on the training distribution but diverged elsewhere.
+
+This is exactly what the function-program distinction predicts. A narrow fine-tune is a small perturbation in function space (the model's input-output behavior on the training distribution barely changes) but can be a large perturbation in program space (the internal compositional structure is replaced). If safety analysis looks only at the function, only at the training-distribution outputs, it will miss the swap entirely.
+
+\begin{flagbox}
+\textbf{Open question.} We do not currently have reliable methods for observing which program a network has learned, as opposed to which function it computes. Mechanistic interpretability (circuits, feature analysis) and SLT (LLC tracking across training) are the two most developed frameworks for program-level analysis, but neither is yet mature enough to certify program identity in production models. The program-function distinction identifies the right target; the tools to measure it remain under active development.
+\end{flagbox}
+
+\subsection{Simplicity, Generalization, and the Safety Crux}
+
+The Solomonoff frame gives a precise statement of the safety crux. If deep learning is genuinely approximating Solomonoff induction, selecting the simplest fitting program from the hypothesis class, then:
+
+\begin{enumerate}
+    \item Models trained on large, diverse data will converge to simple, compositionally structured programs. These programs generalize well because they have low Kolmogorov complexity and hence high prior weight. This is the basis for optimism about AI generalization.
+
+    \item But the simplest fitting program depends on the \emph{training distribution}. A training distribution that is narrow (a specific task, a specific style, a specific set of values) will have a different simplest fitting program than a broad, diverse distribution. Fine-tuning on a narrow distribution can replace a broadly simple program with a narrowly simple one.
+
+    \item The question ``which program was learned?'' is therefore not an academic question about internal representations. It is the operationalization of ``will this model behave as intended in deployment?''
+\end{enumerate}
+
+Different programs with the same training-distribution function can generalize \emph{differently} to new distributions, and they can behave differently under fine-tuning, composition with other systems, and adversarial input. The whole of alignment research is, implicitly, the study of this divergence. Making it explicit, formalizing the function-program distinction, developing tools to measure program identity, and understanding the conditions under which SGD selects safe programs, is the scientific agenda that Furman's essay opens.
+
+\section{Limits and Open Questions}
+
+Furman is candid about the limits of the program-synthesis framework, and intellectual honesty requires stating them explicitly.
+
+\begin{flagbox}
+\textbf{Limitations of the framework (Furman 2026).}
+\begin{itemize}
+    \item The evidence for the Solomonoff analogy is strongest in toy and sparse settings (modular addition grokking, sparse parity, small transformers). Most real networks, in most training runs, look ``messy'' under current tools, it is difficult to distinguish ``no compositional structure'' from ``structure we cannot yet measure.'' The hypothesis is plausible but not confirmed at scale.
+    \item ``Program'' is defined operationally (bounded-arity compositional structure) rather than derived from first principles. The definition does useful work but is not uniquely forced.
+    \item Parity problems illustrate that the most-compressed solution is not always the \emph{findable} solution: SGD can be stuck finding a slightly less compressed program because the most compressed one has no gradient signal pointing toward it (the Barak et al. 2022 ``computational limit'' result). Findability is as important as the prior, and the prior alone does not determine which program emerges.
+    \item The framework is scoped to supervised and self-supervised learning on MLPs, CNNs, and Transformers. Extension to reinforcement learning and diffusion models is speculative.
+\end{itemize}
+\end{flagbox}
+
+The three core questions Furman identifies as unresolved are:
+
+\begin{enumerate}
+    \item \textbf{The representation question.} How do continuous parameters encode discrete programs? What determines which programs are representable, and with what volume?
+    \item \textbf{The search question.} Why does local, myopic gradient descent efficiently find simple programs, when Solomonoff's global search is exponential?
+    \item \textbf{The structure question.} What is the precise characterization of the compositional structure that real targets possess, and can we formalize it well enough to derive quantitative predictions?
+\end{enumerate}
+
+The representation question is being addressed by algebraic geometry and SLT (the LLC, the programs-as-singularities perspective of arXiv:2504.08075). The search question is being addressed by the saddle-to-saddle dynamics literature (Abbe et al., ``SGD Learning on Neural Networks: Leap Complexity and Saddle-to-Saddle Dynamics'') and the hidden-progress results (Barak et al. 2022). The structure question connects to the compositional target structure discussed in the Approximation chapter and to the representational convergence phenomena discussed in the Representational Alignment chapter.
+
+\section{Summary}
+
+Solomonoff induction is the theoretically ideal learner: it weights every computable program by $2^{-\text{length}}$ and predicts with the Bayesian posterior. It is optimal, its error is bounded by the Kolmogorov complexity of the truth, but uncomputable. Deep learning is a tractable approximation: the architecture defines a hypothesis class, the parameter-space volume of solution regions plays the role of the simplicity prior, and SGD implements an efficient local search that is biased toward large-volume (simple) solutions without any explicit complexity penalty in the loss.
+
+The function-program distinction is the axis on which this entire framework turns. Simplicity is only defined over programs (descriptions, mechanisms), not over functions (input-output maps). Two networks that compute the same function can implement different programs with different Kolmogorov complexities and different safety profiles. Gradient descent selects among programs, not just among functions, and which program it selects determines both the generalization behavior and the alignment properties of the resulting model.
+
+\begin{keybox}
+\textbf{The one-sentence summary.} Deep learning works because gradient descent on high-dimensional parameter spaces is geometrically biased toward simple, compositional programs, a tractable shadow of Solomonoff induction, and safety is about which program was learned, not which function is computed on the training distribution.
+\end{keybox}
+
+The three mysteries of deep learning, approximation, generalization, and optimization, receive a unified treatment in this frame. Approximation asks whether the hypothesis class contains simple solutions; generalization asks whether the implicit prior selects them; optimization asks whether and how fast the search finds them. Optimization is structurally separate because it carries the inductive-bias and speedup mysteries that are invisible to representational analysis alone. The following three chapters address each mystery in turn.

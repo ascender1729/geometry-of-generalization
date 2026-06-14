@@ -1,0 +1,202 @@
+\chapter{In-Context Learning}
+
+\section{The Puzzle: Learning Without Learning}
+
+Here is a fact about large language models that should stop you cold the first time you encounter it. You present a model with a handful of examples in its prompt, and it immediately adapts its behavior to the pattern those examples demonstrate. It has not updated a single weight. No gradient has been computed. No optimizer has taken a step. And yet the model generalizes from those few examples to new inputs in the same session, often with striking accuracy.
+
+This is \textbf{in-context learning} (ICL), and it is genuinely strange. The standard story of machine learning is that generalization requires training: you update parameters to fit a dataset, and the fitted parameters then carry the learned behavior into deployment. ICL breaks that story. The behavior is acquired at inference time, purely by processing a sequence of tokens. When the context window closes, the adaptation vanishes entirely; the next call to the model starts fresh.
+
+The natural first question is whether this is really \emph{learning} at all, or just a sophisticated form of pattern-matching the model already knew how to do. The answer turns out to be: both, in a precise sense that this chapter unpacks. ICL is made possible by circuits that the model \emph{did} acquire during training, but those circuits implement something that functions like a learning algorithm, executed in the forward pass.
+
+A second question, which dominated interpretability research from 2022 through 2024, is: which circuits? The leading answer was \emph{induction heads}. A more recent 2025 finding complicates that picture at scale, attributing few-shot ICL in large models primarily to a distinct class called \emph{function-vector heads}. We treat both accounts carefully, because the relationship between them illuminates what ICL actually is.
+
+\section{What In-Context Learning Is}
+
+\begin{keybox}
+\textbf{In-context learning (ICL)} is the ability of an autoregressive language model to adapt its output distribution to a pattern supplied in the prompt, without any update to the model weights. The model conditions on a sequence of input-output demonstrations and continues the pattern for a new input.
+\end{keybox}
+
+The setting is simple to state. A prompt contains $k$ demonstration pairs $(x_1, y_1), \ldots, (x_k, y_k)$ followed by a query $x_{k+1}$. The model produces a distribution over the next token, which in a successful ICL episode concentrates on $y_{k+1}$ consistent with the demonstrated pattern. With $k = 0$ this is \emph{zero-shot} prompting; with $k \ge 1$ it is \emph{few-shot} ICL.
+
+The phenomenon was observed empirically before it was understood mechanistically. GPT-3 (Brown et al.\ 2020) demonstrated it at scale, but the mechanism was opaque. The key mechanistic question is: what computation inside the transformer produces this behavior?
+
+\section{Induction Heads: The Two-Layer Circuit}
+
+The first satisfying mechanistic account of ICL came from Olsson, Elhage, Nanda, Joseph, DasSarma, Henighan, Mann, Askell, Bai, Chen, Conerly, Drain, Ganguli, Hatfield-Dodds, Hernandez, Johnston, Jones, Kernion, Lovitt, Ndousse, Amodei, Brown, Clark, Kaplan, McCandlish, Song, Amodei, and Anthropic (Olsson et al.\ 2022, transformer-circuits.pub/2022/in-context-learning-and-induction-heads). Their central claim is that a class of attention heads called \emph{induction heads} implement the core operation underlying in-context learning, and that the formation of these heads during training is the mechanistic cause of an abrupt improvement in ICL ability.
+
+\subsection{What an Induction Head Does}
+
+To understand induction heads, start from a simpler object: a \emph{previous-token head}. This is an attention head whose pattern is almost trivially simple: token at position $t$ attends primarily to the token at position $t - 1$. It copies the previous token's representation forward.
+
+An induction head is one layer up from this. Its behavior is: given the current token $A$ at position $t$, find the most recent prior occurrence of $A$ in the context, and attend to the token that \emph{followed} that occurrence. If the sequence contains $\ldots [A][B] \ldots [A]$ at position $t$, the induction head attends back to the $[B]$ that followed the earlier $[A]$, and predicts $[B]$ as the next token.
+
+Formally, the induction head solves a matching problem: it uses the query from the current position to search for a key that matches a prior occurrence of the same token. The key at each position is shaped by the previous-token head operating in the layer below: because the previous-token head has already written the identity of the preceding token into each position's representation, the induction head can match ``token whose predecessor was $A$'' to find positions like the one it is looking for.
+
+\begin{keybox}
+The \textbf{induction head circuit} requires two attention heads in sequence across two layers:
+\begin{enumerate}
+  \item A \textbf{previous-token head} in layer $\ell$, which shifts representations so that position $t$ contains information about the token at $t-1$.
+  \item An \textbf{induction head} in layer $\ell' > \ell$, which attends from the current position back to the position whose shifted representation best matches the current token, effectively locating prior occurrences of the current token and reading off what followed them.
+\end{enumerate}
+\end{keybox}
+
+This circuit implements a form of sequence completion by analogy: ``this token appeared before; what came next last time?'' Applied repeatedly across longer contexts, it bootstraps from a handful of demonstrations to a prediction consistent with the pattern.
+
+In a two-layer attention-only transformer, this is essentially the only non-trivial in-context mechanism available (Elhage et al.\ 2021, transformer-circuits.pub/2021/framework). Larger models contain richer circuits, but the induction-head mechanism appears as a component even in large models, and studying the two-layer case gives clean intuition for the construction.
+
+\subsection{The Training-Time Phase Change}
+
+One of the most striking empirical observations in Olsson et al.\ (2022) is that induction heads do not develop gradually during training. Instead, there is a \textbf{phase change}: a sudden, large drop in per-token loss that occurs at a specific point in training, at which point induction heads abruptly appear in the model.
+
+Before this transition, attention heads in the relevant layers show no induction-like behavior: they do not preferentially attend to positions following prior occurrences of the current token. After the transition, induction heads are present and the matching behavior is clearly visible in attention patterns.
+
+The loss drop is not small. In the models studied, it corresponds to a measurable jump in the in-context learning score (defined as the difference in loss between the 500th token and the 50th token in a repeated random sequence, a proxy for how much the model is using the preceding context). The jump happens in a narrow window of training.
+
+This is an instance of a broader phenomenon of stagewise or developmental learning in transformers, wherein qualitatively distinct capabilities emerge at discrete phase transitions rather than accumulating smoothly. The connection to loss-landscape geometry and the local learning coefficient (LLC) is developed formally in Hoogland, Wang, Farrugia-Roberts, Carroll, Wei, and Murfet (arXiv:2402.02364), which characterizes training as a sequence of developmental stages separated by critical points visible in the LLC curve.
+
+\subsection{Six Pieces of Evidence}
+
+Olsson et al.\ (2022) present six categories of evidence connecting induction heads to in-context learning. Because this multi-pronged argument is a model of how mechanistic interpretability claims should be structured, it is worth laying out the full structure.
+
+\begin{enumerate}
+
+\item \textbf{Simultaneous phase change.} In small transformers (2-layer, attention-only), the in-context learning score and the formation of induction heads rise simultaneously during training, within the same narrow window of steps. The loss drop coincides with the emergence of heads whose attention pattern matches the induction-head signature.
+
+\item \textbf{Predictable token sequences.} Induction heads are defined by their behavior on repeated random sequences. One can measure how well each head matches the behavioral signature (attend to ``token following prior occurrence of current token'') on such sequences. The heads that score highest on this measure are exactly the heads whose formation timing coincides with the ICL phase change.
+
+\item \textbf{Ablation.} Artificially ablating the previous-token head (zeroing its output or replacing its attention pattern with uniform attention) disrupts the downstream induction head's ability to perform the matching operation, and the in-context learning score drops. This confirms the causal dependence: the induction head requires the previous-token head as a prerequisite.
+
+\item \textbf{Artificial induction heads.} In a two-layer model, one can construct attention patterns by hand that implement the induction-head operation and inject them into the model. Doing so restores in-context learning performance even in models that have not yet formed induction heads naturally. This is a strong causal test: the circuit itself, rather than some correlated factor, is doing the work.
+
+\item \textbf{Universality across model sizes.} The induction-head circuit is not an artifact of small models. Olsson et al.\ find induction heads in every transformer they examine, including large models with billions of parameters. The circuit appears to be a universal feature of autoregressive transformers trained on natural language.
+
+\item \textbf{Extension to real sequences.} While the induction-head signature is defined on random repeated sequences, the same heads are active on natural language in contexts where in-context learning is occurring. When a model is performing few-shot completion on a real task, the induction heads are attending to relevant prior occurrences in the prompt, not just to the most recent token.
+
+\end{enumerate}
+
+\begin{anglebox}
+The six-evidence structure matters methodologically. Any single piece of evidence (say, a correlation between head formation and loss drop) would be weak, because correlations during training are plentiful and often spurious. The combination of simultaneous phase change, ablation (intervention), artificial injection (synthetic causal test), and cross-model universality provides a much stronger warrant. This is the standard mechanistic interpretability should be held to.
+\end{anglebox}
+
+\section{ICL as Implicit Bayesian Inference}
+
+The mechanistic account of induction heads answers \emph{how} ICL is implemented in a small circuit. A complementary theoretical question is: \emph{what computation is ICL performing}? If the model were an ideal reasoner, what would it be doing when it conditions on demonstrations and produces a next-token distribution?
+
+The answer from the Bayesian perspective is: it would be maintaining a posterior over possible tasks or functions consistent with the demonstrations, and predicting the next output by averaging over that posterior.
+
+\subsection{The Meta-Learning Framing}
+
+Consider a generative model of the following form. There is a latent task $T$ drawn from a prior $p(T)$. Given $T$, the demonstrations $(x_1, y_1), \ldots, (x_k, y_k)$ are drawn i.i.d.\ from $p(x, y \mid T)$. The new query $x_{k+1}$ is also drawn from the marginal over $x$ given $T$. An ideal Bayesian predictor computes:
+
+\[
+p(y_{k+1} \mid x_{k+1}, x_1, y_1, \ldots, x_k, y_k)
+= \int p(y_{k+1} \mid x_{k+1}, T)\, p(T \mid x_1, y_1, \ldots, x_k, y_k)\, dT.
+\]
+
+This is Bayesian posterior predictive inference. The posterior $p(T \mid \text{demonstrations})$ is updated as each demonstration arrives, and the prediction marginalizes over remaining task uncertainty.
+
+The key observation (Xie, Raghunathan, Liang, and Ma, arXiv:2111.02080, 2021) is that a language model trained by next-token prediction on a corpus with this latent structure will, under appropriate conditions, implicitly approximate this Bayesian computation in its forward pass. The transformer does not explicitly maintain a posterior, but the structure of the attention mechanism and the training objective create pressure toward behavior that mimics it.
+
+More precisely: if the pretraining corpus is generated by a mixture of tasks (topics, writing styles, factual domains, reasoning patterns), then the model's pretraining objective is equivalent to maximizing the log marginal likelihood under a latent-variable model whose latent variable is the task. The few-shot demonstrations in a prompt are evidence about the latent task, and the model's next-token predictions implicitly condition on updated beliefs about that task.
+
+\begin{keybox}
+\textbf{ICL as implicit Bayesian inference.} Under a pretraining distribution that is a mixture of tasks, next-token prediction optimally converges to Bayesian posterior predictive inference over the task variable. The model's in-context behavior approximates computing $p(y \mid x, \text{demonstrations}) = \int p(y \mid x, T)\, p(T \mid \text{demonstrations})\, dT$ without explicitly representing or updating the posterior.
+\end{keybox}
+
+\subsection{What This Framing Explains}
+
+The Bayesian framing makes several otherwise puzzling empirical observations interpretable.
+
+\textbf{Why labels matter less than input distribution.} Min, Lyu, Holtzman, Artetxe, Lewis, Hajishirzi, and Zettlemoyer (arXiv:2202.12837, 2022) find that randomly permuting labels in few-shot demonstrations degrades performance surprisingly little in some settings. The Bayesian framing explains this: the demonstrations do work primarily by identifying \emph{which task} (or distribution over tasks) is relevant, not by providing labeled data for a within-context optimizer. If the input distribution alone is sufficient to identify the task, the labels add less marginal information.
+
+\textbf{Why more demonstrations help, but with diminishing returns.} Each additional demonstration narrows the posterior over tasks. The marginal value of a demonstration decreases as the posterior concentrates, mirroring the familiar behavior of Bayesian updating.
+
+\textbf{Why ICL generalizes beyond anything in the training distribution.} The model is not retrieving a stored answer; it is using demonstrations to identify a task type, then applying its learned prior over that task type to produce a prediction. This can generalize to task instances never seen during pretraining if the task type was encountered.
+
+\subsection{The Relationship Between Induction Heads and Bayesian ICL}
+
+A natural question is whether induction heads \emph{implement} the Bayesian computation. The answer is: partially, and at a very basic level. Induction heads implement n-gram-like copying: ``the token that followed $A$ before should follow $A$ again.'' This is a crude approximation to Bayesian task inference when the task is a fixed mapping from tokens to tokens, because the correct prediction is indeed ``whatever has followed this token in context before.''
+
+But Bayesian task inference over richer task families requires more than copying. It requires something that integrates evidence across the full context, forms representations of candidate task hypotheses, and updates those representations as new evidence arrives. Induction heads are a building block for this, not the complete mechanism. In small models, they may be doing most of the work because the task distribution is simple. In large models with richer pretraining, additional mechanisms contribute.
+
+\begin{flagbox}
+The Bayesian framing is a theoretical idealization. It provides a clean account of \emph{what} ICL computes if the model is well-trained on a task-mixture distribution, but it does not by itself explain \emph{how} any particular circuit implements this, nor does it predict which circuits will emerge. The mechanistic (induction head) account and the Bayesian account are complementary, operating at different levels of analysis.
+\end{flagbox}
+
+\section{The 2025 Update: Function-Vector Heads at Scale}
+
+For two years after Olsson et al.\ (2022), induction heads were the dominant mechanistic account of ICL. The picture was that the same heads responsible for the training-time phase change were the primary drivers of few-shot task performance. This account was compelling for small models and was widely assumed to extend to large ones.
+
+A 2025 paper complicates this picture substantially.
+
+\subsection{Function Vectors}
+
+Todd, Li, Sharma, Mueller, Wallace, and Bau (arXiv:2310.15213, 2023) introduced the concept of a \emph{function vector}: a vector in the residual stream that, when extracted from a particular attention head's output during a few-shot prompt, encodes the task being demonstrated, and when injected into the residual stream at a later layer, causes the model to perform that task on a new input, even without any demonstrations present.
+
+Concretely: given a few-shot prompt for the task ``translate English to French,'' certain attention heads produce output vectors that represent ``this is a translation task.'' Extracting the mean of these vectors across prompts for the same task type and injecting it into a different forward pass (without demonstrations) is sufficient to trigger translation behavior. The vector summarizes the task, divorced from any specific demonstration content.
+
+The heads that produce these function vectors are not the same heads identified as induction heads by the Olsson et al.\ analysis. They tend to be heads in later layers, they operate over longer ranges, and their attention patterns do not show the characteristic ``attend to position following prior occurrence of current token'' signature.
+
+\subsection{Which Heads Drive Few-Shot ICL at Scale?}
+
+Yin, Bansal, and Bhatt (arXiv:2502.14010, 2025) ask directly: in models with more than one billion parameters, which attention heads are most causally responsible for few-shot ICL performance? Their experimental design uses activation patching and head ablations on a range of models to measure causal contribution.
+
+The finding is that \textbf{function-vector heads}, not induction heads, are the primary drivers of few-shot ICL performance in large models. Induction heads contribute, but their contribution is better characterized as providing a scaffolding or substrate rather than performing the core task-inference computation.
+
+\begin{keybox}
+\textbf{The 2025 revision (Yin, Bansal, and Bhatt, arXiv:2502.14010).} In models above roughly one billion parameters, few-shot ICL is driven primarily by \emph{function-vector heads}: heads that extract and propagate task-level representations across the context. Induction heads remain present and retain a supporting role, but the dominant causal mechanism for task adaptation has shifted to higher-level, task-abstraction circuits.
+\end{keybox}
+
+\subsection{Reconciling the Two Accounts}
+
+This 2025 finding does not falsify Olsson et al.\ It identifies a scale-dependent shift in the dominant mechanism.
+
+At small scale (2-10 layers, tens of millions of parameters), the two-layer induction-head circuit accounts for most of the in-context learning signal. The behavioral tests Olsson et al.\ use (repeated random sequences, n-gram copying) are precisely the regime where induction heads are operative.
+
+At larger scale, models have the capacity to learn more powerful task-abstraction circuits. Function-vector heads can represent task identity at a higher level of abstraction than ``token following prior occurrence of this token.'' They aggregate evidence across the full set of demonstrations, form a compact representation of the task, and broadcast that representation to later layers that perform the actual prediction.
+
+The induction-head circuit is, in this picture, the \emph{first mechanism the model learns} for extracting patterns from context, because it requires only two layers and a simple matching operation. It produces the training-time phase change and the early ICL capability. In larger models, more powerful circuits are added on top of or alongside this scaffold, and those circuits become the primary drivers of performance on real tasks.
+
+\begin{anglebox}
+The induction-head story and the function-vector story are best understood as accounts of ICL at different levels in a developmental hierarchy. The induction head is the primitive: it emerges early, requires minimal capacity, and implements n-gram copying. The function-vector head is more sophisticated: it emerges in capable models, requires multi-layer coordination, and implements something closer to the Bayesian task-inference idealization. At small scale, the primitive is all there is; at large scale, the sophisticated mechanism dominates for real tasks while the primitive persists as infrastructure.
+\end{anglebox}
+
+\section{ICL, Generalization, and Training Dynamics}
+
+A question raised naturally by the induction-head account is: why should we expect induction heads to develop at all? The training objective is next-token prediction; there is no explicit supervision signal for ``implement in-context learning.'' The emergence of induction heads is a consequence of the training dynamics, not a design choice.
+
+The answer, at a high level, is that induction heads are useful for minimizing next-token prediction loss on a corpus that contains repeated structure. Natural language is highly repetitive at the sub-sequence level: the same phrases, argument structures, and factual associations recur. A model that implements induction-head-style copying will predict such repetitions well. The induction-head circuit is the low-cost, high-return solution to this prediction task, and the training dynamics converge to it because it sits at a loss minimum that is relatively easy to reach.
+
+This connects to the broader theme of stagewise development (Hoogland et al.\ arXiv:2402.02364): the model discovers increasingly sophisticated circuits as training progresses, with each new circuit enabling a qualitative jump in predictive performance. The induction-head phase change is one such jump; function-vector heads presumably emerge at a later, higher-capacity stage.
+
+The relationship to the local learning coefficient is precise in this setting: the LLC drops at the phase transition as the model moves from a simpler program (no induction heads, pure n-gram-like prediction) to a more structured one (induction-head circuit active), reflecting the change in effective dimensionality of the function being computed (Hoogland et al.\ arXiv:2402.02364; Chen, Lau, Mendel, Wei, and Murfet, arXiv:2310.06301).
+
+The refined LLC (Wang, Hoogland, van Wingerden, Furman, and Murfet, arXiv:2410.02984, ICLR 2025) makes this even more precise: by restricting the LLC measure to individual attention heads (the weight-refined LLC), one can track per-head specialization over training, observing which heads differentiate from one another and when. The divergence of per-head LLC curves over training is the formal signature of heads acquiring distinct computational roles, including the induction-head role.
+
+\section{ICL and Safety: Which Program Did the Model Learn?}
+
+The in-context learning phenomenon is not merely an interesting capability. It raises a question that is central to AI safety.
+
+When a model performs few-shot ICL on a task it was not explicitly trained for, it is exhibiting generalization from demonstrations to new instances. The character of this generalization depends on which internal program the model is running. Two models with identical in-context-learning performance on a test set can be running different internal programs that generalize differently on out-of-distribution inputs.
+
+The function-vector picture sharpens this concern. If a model's few-shot behavior is mediated by a compact task-level representation in the residual stream, then the behavior is determined by (a) how that representation is extracted from the demonstrations, and (b) how the downstream circuits use it. A narrow fine-tune that modifies only the downstream circuits, while leaving the extraction mechanism intact, could in principle produce a model that extracts the correct task representation but applies it in an unintended way on inputs that look superficially similar to the demonstration format but differ in semantically important ways.
+
+This is the ``same function, different program'' problem in the ICL setting: the in-context behavior on the evaluation distribution provides limited evidence about what the model will do when the task format is slightly perturbed, a rare input type is encountered, or a new combination of in-context cues is presented. Understanding which circuits are performing the ICL computation, and what their behavior is over the full input space, is prerequisite to confident deployment.
+
+\begin{flagbox}
+The Bayesian framing of ICL assumes that the model's learned prior over tasks is well-calibrated to the true task distribution. In practice, the pretraining distribution is not a clean mixture of well-separated tasks, and the model's ``beliefs'' about task identity, as encoded in function-vector representations, may reflect spurious correlations in the training data rather than the intended task structure. Empirical ICL performance is a weak guide to the robustness of the underlying task-inference circuit.
+\end{flagbox}
+
+\section{Summary}
+
+In-context learning is the adaptation of a model's output to a demonstrated pattern, without weight updates. The phenomenon is real, robust, and scale-dependent in its mechanistic basis.
+
+At small scale, the primary mechanism is the \textbf{induction-head circuit}: a two-layer construction in which a previous-token head enables an induction head to locate and continue patterns from earlier in the context. This circuit emerges as a phase change during training, with six categories of supporting evidence provided by Olsson et al.\ (2022, transformer-circuits.pub/2022/in-context-learning-and-induction-heads).
+
+At the theoretical level, ICL is interpretable as \textbf{implicit Bayesian inference} over a latent task variable (Xie et al., arXiv:2111.02080): pretraining on a mixture of tasks creates pressure toward behavior that approximates the Bayesian posterior predictive distribution given the demonstrations.
+
+At larger scale, the 2025 work of Yin, Bansal, and Bhatt (arXiv:2502.14010) establishes that \textbf{function-vector heads}, not induction heads, are the dominant drivers of few-shot ICL in models above roughly one billion parameters. Function vectors, introduced by Todd et al.\ (arXiv:2310.15213, 2023), are compact residual-stream representations of task identity that can transfer task behavior independently of the demonstration content.
+
+The two accounts are not in conflict: induction heads are the primitive mechanism that emerges first and serves as infrastructure, while function-vector heads are the higher-level mechanism that dominates in large models on real tasks. The training-time developmental picture (Hoogland et al., arXiv:2402.02364; Wang et al., arXiv:2410.02984, ICLR 2025) places both within a broader framework of stagewise specialization tracked by the local learning coefficient.
+
+For safety, the key implication is that ICL performance on a test distribution provides limited information about the robustness of the underlying program, because the same behavioral profile is compatible with distinct internal circuits that generalize differently off-distribution.
